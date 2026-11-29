@@ -73,9 +73,11 @@ fun CarDataCard(
                 }
                 return@BoxWithConstraints
             }
+            // Read outside the Column: its scope hides BoxWithConstraints' maxHeight.
+            val stripHeight = (maxHeight * 0.26f).coerceIn(36.dp, 56.dp)
             Column(Modifier.fillMaxSize()) {
                 if (codes.needsAttention) {
-                    CheckEngineStrip(codes, Modifier.fillMaxWidth().height((maxHeight * 0.26f).coerceIn(36.dp, 56.dp)))
+                    CheckEngineStrip(codes, Modifier.fillMaxWidth().height(stripHeight))
                     Spacer(Modifier.height(8.dp))
                 }
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) { Gauges(reading, imperial) }
