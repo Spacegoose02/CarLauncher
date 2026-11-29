@@ -16,6 +16,7 @@ media/      MediaRepository (Wavelength via MediaBrowserCompat + other apps via 
             chooseMediaSource (pure), WavelengthWidgetHost (AppWidgetHost), MediaNotificationListener
 vehicle/    VehicleDataSource interface, GpsSpeedSource, DrivingState (pure: "is the car moving" for bigger buttons)
 vehicle/obd ObdProtocol (pure: ELM327 commands and answers), Elm327Source (Bluetooth SPP connection and polling)
+            TroubleCodeProtocol (pure: modes 03/07/0A/04 and PID 0101), DtcDescriptions (pure: codes in words)
 daynight/   SunPosition (pure: sun elevation, so ThemeMode.AUTO_SUN goes dark at sunset)
 phone/      ContactsRepository: favourite/frequent contacts, calling, finding the dialer or BT phone app
 automation/ CarStart (boot, screen-on after a long sleep, power back: bring the dashboard up), CarStartRules (pure)
@@ -51,7 +52,9 @@ Wavelength also has a `NowPlayingWidget` app widget. `WavelengthWidgetHost` host
   `DashboardActivity` provides `CarSizes.Driving` while `DashboardViewModel.drivingMode` is on. New cards should
   size their buttons from `TouchTarget` or `LocalCarSizes` so they grow too.
 - **OBD2**: `Elm327Source` connects only between the dashboard's onStart and onStop. The `CAR_DATA` module is
-  hidden until an adapter is picked. More PIDs: add an `ObdPid` and a field on `ObdReading`.
+  hidden until an adapter is picked. More PIDs: add an `ObdPid` and a field on `ObdReading`. Trouble codes: `Elm327Source` checks
+  PID 0101 (check engine light) every 30 s and reads all three code lists every 5 minutes, at once when the light or
+  the count changes, and on request. Clearing (mode 04) is queued the same way, so commands never overlap.
 - **Car start**: head units mostly sleep instead of powering off, so `CarStart` watches screen-on (after 2+ minutes
   off), boot, and power coming back, and starts `DashboardActivity` with `EXTRA_CAR_START`. Android 10+ blocks
   activity starts from the background unless "display over other apps" is granted; settings offer that.

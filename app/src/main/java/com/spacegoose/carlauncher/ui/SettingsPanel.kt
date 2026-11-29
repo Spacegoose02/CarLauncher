@@ -92,6 +92,7 @@ fun SettingsPanel(
     onRemoveWavelengthWidget: () -> Unit,
     pairedObdDevices: () -> List<PairedDevice>,
     onSetObdAdapter: (PairedDevice?) -> Unit,
+    onOpenTroubleCodes: () -> Unit,
     onBluetoothPermissionResult: () -> Unit,
     weather: WeatherState,
     sports: SportsState,
@@ -199,7 +200,7 @@ fun SettingsPanel(
                 }
 
                 Section("Car data (OBD-II)")
-                Hint("Rpm, coolant, fuel and battery from a Bluetooth ELM327 adapter. Pair it in Bluetooth settings first.")
+                Hint("Rpm, coolant, fuel, battery and engine trouble codes from a Bluetooth ELM327 adapter. Pair it in Bluetooth settings first.")
                 val needsBluetoothPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                     ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
                 if (needsBluetoothPermission) {
@@ -212,6 +213,9 @@ fun SettingsPanel(
                     val options = listOf<PairedDevice?>(null) + (devices + listOfNotNull(current)).distinctBy { it.address }
                     Choice("Adapter", options, current, { it?.name ?: "None" }) { v -> onSetObdAdapter(v) }
                     if (devices.isEmpty()) Hint("No paired Bluetooth devices found.")
+                }
+                if (settings.obdAdapterAddress.isNotEmpty()) {
+                    Action("Show engine trouble codes", onOpenTroubleCodes)
                 }
                 Action("Open Bluetooth settings") { open(Settings.ACTION_BLUETOOTH_SETTINGS) }
 

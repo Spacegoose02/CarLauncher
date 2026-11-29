@@ -3,11 +3,13 @@ package com.spacegoose.carlauncher.headsup
 import com.spacegoose.carlauncher.integrations.sports.GameState
 import com.spacegoose.carlauncher.integrations.sports.TeamScore
 import com.spacegoose.carlauncher.integrations.weather.WeatherNow
+import com.spacegoose.carlauncher.vehicle.obd.DtcKind
+import com.spacegoose.carlauncher.vehicle.obd.TroubleCodeReport
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-enum class HeadsUpKind { WEATHER_ALERT, RAIN, LIVE_SCORE, DRIVE_TIME }
+enum class HeadsUpKind { CHECK_ENGINE, WEATHER_ALERT, RAIN, LIVE_SCORE, DRIVE_TIME }
 
 /** One chip on the heads-up strip: a glance-sized fact that matters right now. */
 data class HeadsUpItem(
@@ -22,7 +24,7 @@ data class HeadsUpItem(
 )
 
 /**
- * Picks what the heads-up strip shows, most important first: weather alerts, rain on the way, games
+ * Picks what the heads-up strip shows, most important first: the check engine light, weather alerts, rain on the way, games
  * your teams are playing right now, then drive times home and to work. Nothing relevant, nothing shown.
  */
 object HeadsUp {
@@ -38,8 +40,10 @@ object HeadsUp {
         now: Long = System.currentTimeMillis(),
         zone: ZoneId = ZoneId.systemDefault(),
         use24h: Boolean = false,
+        engine: TroubleCodeReport? = null,
     ): List<HeadsUpItem> {
         val items = mutableListOf<HeadsUpItem>()
+        checkEngine(engine)?.let { items += it }
         if (weather != null) {
             if (weather.hasAlert && weather.alert.isNotBlank()) {
                 items += HeadsUpItem(HeadsUpKind.WEATHER_ALERT, "⚠️", "Weather alert", weather.alert.trim(), urgent = true)
@@ -68,6 +72,20 @@ object HeadsUp {
             )
         }
         return items.take(MAX_ITEMS)
+    }
+
+    /** A chip when the check engine light is on or the car has stored codes; pending codes alone stay quiet. */
+    fun checkEngine(report: TroubleCodeReport?): HeadsUpItem? {
+        if (report == null) return null
+        val stored = report.codes.filter { DtcKind.STORED in it.kinds }
+        if (!report.checkEngine && stored.isEmpty()) return null
+        val first = stored.firstOrNull() ?: report.codes.firstOrNull()
+        val detail = when {
+            first == null -> report.monitor?.storedCount?.takeIf { it > 0 }?.let { if (it == 1) "1 code" else "$it codes" } ?: "Tap to see why"
+            stored.size > 1 -> "${first.code} and ${stored.size - 1} more"
+            else -> "${first.code} · ${first.info.summary}"
+        }
+        return HeadsUpItem(HeadsUpKind.CHECK_ENGINE, "🔧", "Check engine", detail, urgent = true, id = HeadsUpKind.CHECK_ENGINE.name)
     }
 
     private fun rainEmoji(icon: String) = when (icon) {

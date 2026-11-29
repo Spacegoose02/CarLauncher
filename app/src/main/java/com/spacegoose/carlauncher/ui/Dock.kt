@@ -50,6 +50,7 @@ fun Dock(
     onRemove: (AppEntry) -> Unit,
     headsUp: List<HeadsUpItem> = emptyList(),
     modifier: Modifier = Modifier,
+    onCheckEngine: () -> Unit = {},
 ) {
     Surface(modifier, shape = RoundedCornerShape(28.dp), color = glassSurface(), border = glassEdge()) {
         BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
@@ -77,7 +78,7 @@ fun Dock(
                     items(apps, key = { it.key }) { app -> DockApp(app, size, onLaunch, onRemove) }
                 }
                 if (headsUp.isNotEmpty()) {
-                    HeadsUpChips(headsUp, height = size, modifier = Modifier.weight(1f))
+                    HeadsUpChips(headsUp, height = size, modifier = Modifier.weight(1f), onCheckEngine = onCheckEngine)
                 }
                 DockButton(Icons.Filled.Settings, "Launcher settings", size, onOpenSettings)
             }

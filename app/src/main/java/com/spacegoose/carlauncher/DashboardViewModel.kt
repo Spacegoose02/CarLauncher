@@ -47,6 +47,7 @@ import com.spacegoose.carlauncher.phone.QuickContact
 import com.spacegoose.carlauncher.settings.DrivingMode
 import com.spacegoose.carlauncher.vehicle.DrivingState
 import com.spacegoose.carlauncher.vehicle.obd.PairedDevice
+import com.spacegoose.carlauncher.vehicle.obd.TroubleCodeReport
 
 class DashboardViewModel(app: Application) : AndroidViewModel(app) {
     val graph: AppGraph = (app as CarLauncherApp).graph
@@ -69,6 +70,7 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
     // Car data module (Bluetooth OBD-II)
     val obdReading = graph.obd.reading
     val obdStatus = graph.obd.status
+    val troubleCodes = graph.obd.troubleCodes
 
     /** Night where the car is (from the GPS position, or the clock until there is one), checked every minute. */
     val isNight: StateFlow<Boolean> = combine(position, minuteTicker()) { p, now ->
@@ -100,19 +102,24 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
     val weather = graph.weather.state
     val sports = graph.sports.state
 
-    /** The heads-up strip above the dock: weather alerts, rain on the way, live games, drive times. */
+    /** The heads-up strip above the dock: check engine, weather alerts, rain on the way, live games, drive times. */
     val headsUp: StateFlow<List<HeadsUpItem>> = combine(
-        settings, weather, sports, graph.driveTimes.times, minuteTicker(),
-    ) { s, w, sp, drives, now ->
-        if (!s.headsUpStrip) emptyList()
-        else HeadsUp.pick(w.now, sp.rows, drives, now, use24h = DateFormat.is24HourFormat(getApplication()))
-    }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+        combine(settings, weather, sports, graph.driveTimes.times, minuteTicker()) { s, w, sp, drives, now ->
+            { engine: TroubleCodeReport ->
+                if (!s.headsUpStrip) emptyList<HeadsUpItem>()
+                else HeadsUp.pick(w.now, sp.rows, drives, now, use24h = DateFormat.is24HourFormat(getApplication()), engine = engine)
+            }
+        },
+        graph.obd.troubleCodes,
+    ) { pick, engine -> pick(engine) }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val dockApps: StateFlow<List<AppEntry>> = combine(settings, apps) { s, list -> resolveDock(s, list) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     var drawerOpen by mutableStateOf(false)
     var settingsOpen by mutableStateOf(false)
+    /** The full-screen engine trouble codes view. */
+    var troubleCodesOpen by mutableStateOf(false)
     /** The full-screen now-playing view. */
     var nowPlayingOpen by mutableStateOf(false)
     var mapStatus by mutableStateOf<String?>(null)
@@ -205,6 +212,19 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
     fun openPhoneApp(context: Context) {
         if (!graph.contacts.openPhoneApp(context)) mapStatus = "No phone app found on this device."
     }
+
+    /** Opens the trouble codes screen and reads the codes again. */
+    fun openTroubleCodes() {
+        drawerOpen = false
+        settingsOpen = false
+        nowPlayingOpen = false
+        troubleCodesOpen = true
+        graph.obd.scanCodes()
+    }
+
+    fun scanTroubleCodes() = graph.obd.scanCodes()
+
+    fun clearTroubleCodes() = graph.obd.clearCodes()
 
     fun pairedObdDevices(): List<PairedDevice> = graph.obd.pairedDevices()
 
@@ -343,11 +363,13 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
         drawerOpen = false
         settingsOpen = false
         nowPlayingOpen = false
+        troubleCodesOpen = false
         if (mapInBox && settings.value.reopenMapOnHome) openMap(activity)
     }
 
     fun onBack() {
         when {
+            troubleCodesOpen -> troubleCodesOpen = false // drawn over everything else
             settingsOpen -> settingsOpen = false
             drawerOpen -> drawerOpen = false
             nowPlayingOpen -> nowPlayingOpen = false
