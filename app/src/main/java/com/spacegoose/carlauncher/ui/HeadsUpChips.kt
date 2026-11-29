@@ -6,6 +6,7 @@ import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -30,12 +31,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.spacegoose.carlauncher.headsup.HeadsUpItem
+import com.spacegoose.carlauncher.headsup.HeadsUpKind
 
 /** Amber that reads on both light and dark glass, for alerts. */
 private val Warning = Color(0xFFFFB020)
@@ -45,7 +48,12 @@ private val Warning = Color(0xFFFFB020)
  * They live in the dock and fade in and out as things change; with nothing to say, nothing shows.
  */
 @Composable
-fun HeadsUpChips(items: List<HeadsUpItem>, height: Dp, modifier: Modifier = Modifier) {
+fun HeadsUpChips(
+    items: List<HeadsUpItem>,
+    height: Dp,
+    modifier: Modifier = Modifier,
+    onCheckEngine: () -> Unit = {},
+) {
     // Keep the last chips while they fade out, so they don't vanish before the fade.
     var shown by remember { mutableStateOf(items) }
     if (items.isNotEmpty()) shown = items
@@ -61,7 +69,9 @@ fun HeadsUpChips(items: List<HeadsUpItem>, height: Dp, modifier: Modifier = Modi
             verticalAlignment = Alignment.CenterVertically,
         ) {
             items(shown, key = { it.id }) { item ->
-                HeadsUpChip(item, Modifier.animateItem().fillMaxHeight())
+                // The check engine chip opens the trouble codes; the others are only to read.
+                val tap = if (item.kind == HeadsUpKind.CHECK_ENGINE) Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onCheckEngine) else Modifier
+                HeadsUpChip(item, Modifier.animateItem().fillMaxHeight().then(tap))
             }
         }
     }

@@ -82,6 +82,7 @@ class DashboardActivity : ComponentActivity() {
                 vm.drawerOpen = false
                 vm.settingsOpen = false
                 vm.nowPlayingOpen = false
+                vm.troubleCodesOpen = false
                 vm.runStartActions(this, carStart = true)
             }
             intent.getBooleanExtra(EXTRA_FROM_HOME, false) -> vm.onHomePressed(this)

@@ -75,6 +75,7 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
     val contactsAllowed by vm.contactsAllowed.collectAsStateWithLifecycle()
     val obdReading by vm.obdReading.collectAsStateWithLifecycle()
     val obdStatus by vm.obdStatus.collectAsStateWithLifecycle()
+    val troubleCodes by vm.troubleCodes.collectAsStateWithLifecycle()
     val weather by vm.weather.collectAsStateWithLifecycle()
     val headsUp by vm.headsUp.collectAsStateWithLifecycle()
     val sports by vm.sports.collectAsStateWithLifecycle()
@@ -177,7 +178,15 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
                 onOpenKeypad = { vm.openPhoneApp(context) },
                 modifier = modifier,
             )
-            WidgetType.CAR_DATA -> CarDataCard(obdReading, obdStatus, settings.speedUnit, vm::onBluetoothPermissionResult, modifier)
+            WidgetType.CAR_DATA -> CarDataCard(
+                reading = obdReading,
+                status = obdStatus,
+                unit = settings.speedUnit,
+                codes = troubleCodes,
+                onPermissionResult = vm::onBluetoothPermissionResult,
+                onOpenCodes = vm::openTroubleCodes,
+                modifier = modifier,
+            )
             WidgetType.WEATHER -> WeatherCard(weather, vm::refreshWeather, modifier)
             WidgetType.SPORTS -> SportsCard(sports, vm.graph.images, vm::refreshSports, modifier)
         }
@@ -241,6 +250,7 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
                     // What matters right now (rain, live games, drive times) rides in the dock, so the cards
                     // and the map box never move when it changes.
                     headsUp = headsUp,
+                    onCheckEngine = vm::openTroubleCodes,
                     modifier = Modifier.fillMaxWidth().height(dockHeight).enterOnOpen(cardOrder),
                 )
             }
@@ -281,6 +291,7 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
                     onRemoveWavelengthWidget = vm::removeWavelengthWidget,
                     pairedObdDevices = vm::pairedObdDevices,
                     onSetObdAdapter = vm::setObdAdapter,
+                    onOpenTroubleCodes = vm::openTroubleCodes,
                     onBluetoothPermissionResult = vm::onBluetoothPermissionResult,
                     weather = weather,
                     sports = sports,
@@ -292,6 +303,25 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
                     onClose = { vm.settingsOpen = false },
                 )
             }
+        }
+
+        // Engine trouble codes cover the dashboard until closed.
+        AnimatedVisibility(
+            visible = vm.troubleCodesOpen,
+            enter = fadeIn(tween(250)) + scaleIn(tween(250), initialScale = 0.96f),
+            exit = fadeOut(tween(200)) + scaleOut(tween(200), targetScale = 0.96f),
+        ) {
+            // Moving by the car's own speed or by GPS (about 7 km/h): clearing codes waits until it's stopped.
+            val carMoving = (obdReading.speedKmh ?: 0) > 0 || (speed?.metersPerSecond ?: 0f) > 2f
+            TroubleCodesScreen(
+                report = troubleCodes,
+                status = obdStatus,
+                carMoving = carMoving,
+                onScan = vm::scanTroubleCodes,
+                onClear = vm::clearTroubleCodes,
+                onClose = { vm.troubleCodesOpen = false },
+                modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
+            )
         }
 
         // The full-screen player covers the dashboard until it's closed.
