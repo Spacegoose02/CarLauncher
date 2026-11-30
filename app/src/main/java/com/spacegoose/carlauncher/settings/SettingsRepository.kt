@@ -47,6 +47,7 @@ class SettingsRepository(context: Context) {
         val WL_WIDGET = intPreferencesKey("wavelength_widget_id")
         val DOCK = stringPreferencesKey("dock_apps")
         val LAYOUT = stringPreferencesKey("layout_id")
+        val CUSTOM_LAYOUT = stringPreferencesKey("custom_layout")
         val THEME_ID = stringPreferencesKey("theme_id")
         val CONFIG_URL = stringPreferencesKey("config_server_url")
         val DRIVING_MODE = stringPreferencesKey("driving_mode")
@@ -84,6 +85,7 @@ class SettingsRepository(context: Context) {
             mediaSource = enumOr(p[Keys.MEDIA_SOURCE], d.mediaSource),
             wavelengthWidgetId = p[Keys.WL_WIDGET] ?: d.wavelengthWidgetId,
             layoutId = p[Keys.LAYOUT] ?: d.layoutId,
+            customLayoutJson = p[Keys.CUSTOM_LAYOUT] ?: d.customLayoutJson,
             themeId = p[Keys.THEME_ID] ?: d.themeId,
             configServerUrl = p[Keys.CONFIG_URL] ?: d.configServerUrl,
             drivingMode = enumOr(p[Keys.DRIVING_MODE], d.drivingMode),
@@ -121,6 +123,7 @@ class SettingsRepository(context: Context) {
         p[Keys.MEDIA_SOURCE] = s.mediaSource.name
         p[Keys.WL_WIDGET] = s.wavelengthWidgetId
         p[Keys.LAYOUT] = s.layoutId
+        p[Keys.CUSTOM_LAYOUT] = s.customLayoutJson
         p[Keys.THEME_ID] = s.themeId
         p[Keys.CONFIG_URL] = s.configServerUrl
         p[Keys.DRIVING_MODE] = s.drivingMode.name

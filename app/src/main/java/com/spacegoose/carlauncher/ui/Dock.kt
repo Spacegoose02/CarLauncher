@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.ui.draw.clip
@@ -63,32 +65,59 @@ fun Dock(
     onVoice: (() -> Unit)? = null,
     /** Volume, brightness, Wi-Fi, Bluetooth and hotspot. */
     onQuickControls: (() -> Unit)? = null,
+    /** Long-press an empty part of the dock to edit the dashboard. */
+    onLongPress: (() -> Unit)? = null,
+    /** With more than one home page, dots along the top edge show which one is up. */
+    pageCount: Int = 1,
+    page: Int = 0,
 ) {
     val swipeUp = with(LocalDensity.current) { SwipeUpDistance.toPx() }
+    val longPress by rememberUpdatedState(onLongPress)
     Surface(
         // Swipe up on the dock for all apps, like a phone's home bar.
-        modifier.pointerInput(swipeUp) {
-            var dragged = 0f
-            detectVerticalDragGestures(
-                onDragStart = { dragged = 0f },
-                onDragEnd = { if (dragged < -swipeUp) onOpenDrawer() },
-            ) { change, dy ->
-                change.consume()
-                dragged += dy
+        modifier
+            .pointerInput(swipeUp) {
+                var dragged = 0f
+                detectVerticalDragGestures(
+                    onDragStart = { dragged = 0f },
+                    onDragEnd = { if (dragged < -swipeUp) onOpenDrawer() },
+                ) { change, dy ->
+                    change.consume()
+                    dragged += dy
+                }
             }
-        },
+            .pointerInput(onLongPress != null) {
+                if (onLongPress != null) detectTapGestures(onLongPress = { longPress?.invoke() })
+            },
         shape = RoundedCornerShape(28.dp),
         color = glassSurface(),
         border = glassEdge(),
     ) {
-        // The little bar along the top edge says "swipe up here".
+        // The little bar along the top edge says "swipe up here"; with several pages it becomes page dots.
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            Box(
-                Modifier
-                    .padding(top = 6.dp)
-                    .size(width = 44.dp, height = 4.dp)
-                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f), RoundedCornerShape(50)),
-            )
+            if (pageCount > 1) {
+                Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    repeat(pageCount) { i ->
+                        val current = i == page
+                        Box(
+                            Modifier
+                                .size(width = if (current) 18.dp else 6.dp, height = 6.dp)
+                                .background(
+                                    if (current) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f),
+                                    RoundedCornerShape(50),
+                                ),
+                        )
+                    }
+                }
+            } else {
+                Box(
+                    Modifier
+                        .padding(top = 6.dp)
+                        .size(width = 44.dp, height = 4.dp)
+                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f), RoundedCornerShape(50)),
+                )
+            }
         }
         BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
             // Size the icons so the whole dock fits the space it has (the dock sits under the widget

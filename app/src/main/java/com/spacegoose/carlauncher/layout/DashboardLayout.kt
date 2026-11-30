@@ -21,12 +21,25 @@ data class WidgetRow(val widgets: List<WidgetType>, val weight: Float = 1f)
 data class LayoutColumn(val rows: List<WidgetRow>, val weight: Float = 1f)
 
 /**
+ * An extra home page. Its columns fill the main page's card columns (every column except the map's) in order,
+ * so swiping changes the cards while the map stays where it is. A page column's own weight is ignored.
+ */
+@Serializable
+data class LayoutPage(val columns: List<LayoutColumn>)
+
+/**
  * A dashboard layout: columns side by side, each a stack of rows of modules, with the dock along the bottom.
  * It is plain JSON (see [toJson]/[fromJson]) so layouts can be shared as files or built on a config server
  * later; the launcher ships a few built-in ones.
  */
 @Serializable
-data class DashboardLayout(val id: String, val name: String, val columns: List<LayoutColumn>) {
+data class DashboardLayout(
+    val id: String,
+    val name: String,
+    val columns: List<LayoutColumn>,
+    /** Pages after the first, swiped to sideways. */
+    val pages: List<LayoutPage> = emptyList(),
+) {
 
     val hasMap: Boolean get() = contains(WidgetType.MAP)
 
@@ -48,15 +61,60 @@ data class DashboardLayout(val id: String, val name: String, val columns: List<L
     /** True when the map sits in the first (leftmost) column. */
     val mapOnLeft: Boolean get() = columns.firstOrNull()?.rows?.any { WidgetType.MAP in it.widgets } == true
 
-    /** Drop modules that can't show right now (e.g. the map when Waze already has half the screen). */
-    fun without(predicate: (WidgetType) -> Boolean): DashboardLayout = copy(
-        columns = columns
-            .map { c -> c.copy(rows = c.rows.map { r -> r.copy(widgets = r.widgets.filterNot(predicate)) }.filter { it.widgets.isNotEmpty() }) }
-            .filter { it.rows.isNotEmpty() },
-    )
+    /** The map's column, or -1. It stays put while the other columns swipe between pages. */
+    val mapColumn: Int get() = columns.indexOfFirst { c -> c.rows.any { WidgetType.MAP in it.widgets } }
+
+    /** The card columns (every column but the map's), by index in [columns]. Pages fill these in order. */
+    val slots: List<Int> get() = mapColumn.let { m -> columns.indices.filter { it != m } }
+
+    val pageCount: Int get() = 1 + pages.size
+
+    /** The cards of each card column on [page] (0 is the main page), one list of rows per entry in [slots]. */
+    fun pageRows(page: Int): List<List<WidgetRow>> =
+        if (page == 0) slots.map { columns[it].rows }
+        else slots.indices.map { pages.getOrNull(page - 1)?.columns?.getOrNull(it)?.rows.orEmpty() }
+
+    /** [pageRows] put back. */
+    fun withPageRows(page: Int, rows: List<List<WidgetRow>>): DashboardLayout {
+        if (page == 0) {
+            val s = slots
+            return copy(columns = columns.mapIndexed { i, c -> s.indexOf(i).let { k -> if (k < 0) c else c.copy(rows = rows[k]) } })
+        }
+        return copy(pages = pages.mapIndexed { i, p -> if (i == page - 1) LayoutPage(rows.map { LayoutColumn(it) }) else p })
+    }
+
+    /** Every module on [page], the map's column included. */
+    fun typesOn(page: Int): Set<WidgetType> {
+        val fixed = columns.getOrNull(mapColumn)?.rows.orEmpty()
+        return (fixed + pageRows(page).flatten()).flatMap { it.widgets }.toSet()
+    }
+
+    /**
+     * Drop modules that can't show right now (e.g. the map when Waze already has half the screen). A column left
+     * empty goes too, unless one of the other pages still has cards in it.
+     */
+    fun without(predicate: (WidgetType) -> Boolean): DashboardLayout {
+        fun LayoutColumn.filtered() =
+            copy(rows = rows.map { r -> r.copy(widgets = r.widgets.filterNot(predicate)) }.filter { it.widgets.isNotEmpty() })
+        val main = columns.map { it.filtered() }
+        val extra = pages.map { p -> LayoutPage(p.columns.map { it.filtered() }) }
+        val s = slots
+        val keep = main.indices.map { i ->
+            main[i].rows.isNotEmpty() ||
+                s.indexOf(i).let { k -> k >= 0 && extra.any { p -> p.columns.getOrNull(k)?.rows?.isNotEmpty() == true } }
+        }
+        val keptSlots = s.indices.filter { keep[s[it]] }
+        return copy(
+            columns = main.filterIndexed { i, _ -> keep[i] },
+            pages = extra.map { p -> LayoutPage(keptSlots.map { p.columns.getOrNull(it) ?: LayoutColumn(emptyList()) }) },
+        )
+    }
 
     /** Everything in one column: for a narrow window (the launcher is one half of split-screen). */
-    fun singleColumn(): DashboardLayout = copy(columns = listOf(LayoutColumn(columns.flatMap { it.rows })))
+    fun singleColumn(): DashboardLayout = copy(
+        columns = listOf(LayoutColumn(columns.flatMap { it.rows })),
+        pages = pages.map { p -> LayoutPage(listOf(LayoutColumn(p.columns.flatMap { it.rows }))) },
+    )
 
     fun toJson(): String = json.encodeToString(this)
 
@@ -142,14 +200,20 @@ data class DashboardLayout(val id: String, val name: String, val columns: List<L
 
         val BuiltIn = listOf(MapRight, MapLeft, NoMap, MapWithInfo, WideShort)
         const val DEFAULT_ID = "map_right"
+        /** The layout made by editing the dashboard on screen. */
+        const val CUSTOM_ID = "custom"
 
         fun byId(id: String): DashboardLayout = BuiltIn.firstOrNull { it.id == id } ?: MapRight
 
         /** The layouts to offer: the server's first, then built-ins it doesn't replace (same id wins from the server). */
-        fun available(fromServer: List<DashboardLayout>): List<DashboardLayout> =
-            fromServer + BuiltIn.filter { b -> fromServer.none { it.id == b.id } }
+        fun available(fromServer: List<DashboardLayout>, custom: DashboardLayout? = null): List<DashboardLayout> =
+            listOfNotNull(custom) + fromServer + BuiltIn.filter { b -> fromServer.none { it.id == b.id } }
 
-        fun resolve(id: String, fromServer: List<DashboardLayout>): DashboardLayout =
-            available(fromServer).firstOrNull { it.id == id } ?: byId(id)
+        fun resolve(id: String, fromServer: List<DashboardLayout>, custom: DashboardLayout? = null): DashboardLayout =
+            available(fromServer, custom).firstOrNull { it.id == id } ?: byId(id)
+
+        /** The saved on-screen layout, or null when there is none or it doesn't parse. */
+        fun parseCustom(text: String): DashboardLayout? =
+            if (text.isBlank()) null else runCatching { fromJson(text) }.getOrNull()
     }
 }

@@ -102,6 +102,7 @@ fun SettingsPanel(
     onSetPlaceHere: (Place) -> Boolean,
     onClearPlace: (Place) -> Unit,
     onClose: () -> Unit,
+    onEditDashboard: () -> Unit = {},
 ) {
     val context = LocalContext.current
     fun open(action: String) = context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -128,12 +129,17 @@ fun SettingsPanel(
             }
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                 Section("Layout")
+                val custom = remember(settings.customLayoutJson) { DashboardLayout.parseCustom(settings.customLayoutJson) }
                 Choice(
                     "Screen layout",
-                    DashboardLayout.available(serverConfig.layouts),
-                    DashboardLayout.resolve(settings.layoutId, serverConfig.layouts),
+                    DashboardLayout.available(serverConfig.layouts, custom),
+                    DashboardLayout.resolve(settings.layoutId, serverConfig.layouts, custom),
                     { it.name },
                 ) { v -> onChange { it.copy(layoutId = v.id) } }
+                FilledTonalButton(onClick = onEditDashboard, modifier = Modifier.padding(vertical = 8.dp)) {
+                    Text("Edit dashboard on screen")
+                }
+                Hint("Move, resize, add and remove cards, and add pages you swipe between. You can also long-press an empty part of the dock.")
                 Section("Map")
                 Choice("Map app", MapApp.entries, settings.mapApp, { it.label }) { v -> onChange { it.copy(mapApp = v) } }
                 Choice("The map box shows", MapPaneContent.entries, settings.mapPaneContent, { it.label }) { v ->
