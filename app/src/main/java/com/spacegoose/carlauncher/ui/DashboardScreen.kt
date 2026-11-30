@@ -52,6 +52,11 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.delay
+import androidx.lifecycle.compose.currentStateAsState
 import com.spacegoose.carlauncher.headsup.HeadsUpKind
 import com.spacegoose.carlauncher.media.NowPlaying
 import com.spacegoose.carlauncher.settings.LauncherSettings
@@ -92,6 +97,8 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
     val recentCalls by vm.recentCalls.collectAsStateWithLifecycle()
     val incomingCall by vm.incomingCall.collectAsStateWithLifecycle()
     val sports by vm.sports.collectAsStateWithLifecycle()
+    val trip by vm.trip.collectAsStateWithLifecycle()
+    val moving by vm.moving.collectAsStateWithLifecycle()
     // The background glows with the album art while a song plays (see [musicAccent]).
     val musicTint = musicAccent(settings, nowPlaying, artTint)
 
@@ -210,6 +217,7 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
             )
             WidgetType.WEATHER -> WeatherCard(weather, vm::refreshWeather, modifier)
             WidgetType.SPORTS -> SportsCard(sports, vm.graph.images, vm::refreshSports, modifier)
+            WidgetType.TRIP -> TripCard(trip, settings.speedUnit, settings.fuelTankLitres, vm::resetTrip, modifier)
         }
     }
 
@@ -271,8 +279,35 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
         }
     }
 
+    // Parked and left alone for a minute: the big clock. Any touch on the launcher restarts the wait.
+    var touches by remember { mutableIntStateOf(0) }
+    // Only while the launcher is in front, so coming back from another app doesn't land on the clock.
+    val lifecycle by androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val inFront = lifecycle.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+    val canRest = inFront && settings.ambientWhenParked && !moving && draft == null && incomingCall == null &&
+        !vm.settingsOpen && !vm.drawerOpen && !vm.troubleCodesOpen && vm.quickState == null && vm.openMessageKey == null
+    LaunchedEffect(canRest, touches) {
+        if (canRest) {
+            delay(AmbientAfterMs)
+            vm.ambientOpen = true
+        }
+    }
+    LaunchedEffect(canRest) { if (!canRest) vm.ambientOpen = false }
+
     // Background, dashboard, then the full-screen player on top.
-    Box(Modifier.fillMaxSize()) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .pointerInput(Unit) {
+                // Watch touches without taking them, so the cards underneath still get them.
+                awaitPointerEventScope {
+                    while (true) {
+                        // Presses only: counting every move would redraw the dashboard while dragging.
+                        if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) touches++
+                    }
+                }
+            },
+    ) {
         MusicBackdrop(musicTint, if (musicTint != null) nowPlaying?.art else null)
         Box(
             Modifier
@@ -470,6 +505,16 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
             }
         }
 
+        // The parked screen, over everything but a ringing call.
+        AnimatedVisibility(visible = vm.ambientOpen, enter = fadeIn(tween(800)), exit = fadeOut(tween(250))) {
+            AmbientScreen(
+                nowPlaying = nowPlaying,
+                weather = weather.now,
+                accent = musicTint ?: androidx.compose.material3.MaterialTheme.colorScheme.primary,
+                onWake = { vm.ambientOpen = false },
+            )
+        }
+
         // A ringing call covers everything, with buttons big enough to hit without looking.
         val ringing = incomingCall
         AnimatedVisibility(visible = ringing != null, enter = fadeIn(tween(200)), exit = fadeOut(tween(200))) {
@@ -537,5 +582,7 @@ private fun PagedSide(
     LaunchedEffect(page, count) { if (state.currentPage != page) state.animateScrollToPage(page) }
     HorizontalPager(state, modifier, pageSpacing = gap) { p -> content(p) }
 }
+
+private const val AmbientAfterMs = 60_000L
 
 private val NavHostOrder = listOf(WidgetType.CLOCK, WidgetType.WEATHER, WidgetType.SPORTS, WidgetType.PHONE, WidgetType.CAR_DATA)

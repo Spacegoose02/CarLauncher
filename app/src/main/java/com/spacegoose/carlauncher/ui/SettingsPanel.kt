@@ -192,6 +192,10 @@ fun SettingsPanel(
                 Toggle("Resume music when the car starts", settings.resumeMusicOnCarStart) { v ->
                     onChange { it.copy(resumeMusicOnCarStart = v) }
                 }
+                Toggle("Big clock when parked", settings.ambientWhenParked) { v ->
+                    onChange { it.copy(ambientWhenParked = v) }
+                }
+                Hint("When the car is stopped and the screen hasn't been touched for a minute, show a big clock, the song and the weather. Touch to come back.")
                 if (settings.launchOnCarStart && !canComeForward) {
                     Hint(
                         "If your head unit sleeps instead of switching off, Android only lets the launcher come " +
@@ -224,6 +228,13 @@ fun SettingsPanel(
                     Action("Show engine trouble codes", onOpenTroubleCodes)
                 }
                 Action("Open Bluetooth settings") { open(Settings.ACTION_BLUETOOTH_SETTINGS) }
+                Stepper(
+                    label = "Fuel tank size",
+                    value = if (settings.fuelTankLitres == 0) "Not set" else "${settings.fuelTankLitres} L",
+                    onSmaller = { onChange { it.copy(fuelTankLitres = (it.fuelTankLitres - 5).coerceAtLeast(0)) } },
+                    onBigger = { onChange { it.copy(fuelTankLitres = (it.fuelTankLitres + 5).coerceAtMost(150)) } },
+                )
+                Hint("With the tank size and an adapter that reports the fuel level, the Trip card shows fuel economy.")
 
                 Section("Media")
                 Choice("Media card follows", MediaSourcePreference.entries, settings.mediaSource, { it.label }) { v ->

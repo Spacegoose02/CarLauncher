@@ -64,6 +64,8 @@ class SettingsRepository(context: Context) {
         val HOME_PLACE = stringPreferencesKey("home_place")
         val WORK_PLACE = stringPreferencesKey("work_place")
         val HEADS_UP = booleanPreferencesKey("heads_up_strip")
+        val TANK = intPreferencesKey("fuel_tank_litres")
+        val AMBIENT = booleanPreferencesKey("ambient_when_parked")
     }
 
     private fun read(p: Preferences): LauncherSettings {
@@ -103,6 +105,8 @@ class SettingsRepository(context: Context) {
             homePlace = DriveTimes.decode(p[Keys.HOME_PLACE]),
             workPlace = DriveTimes.decode(p[Keys.WORK_PLACE]),
             headsUpStrip = p[Keys.HEADS_UP] ?: d.headsUpStrip,
+            fuelTankLitres = p[Keys.TANK] ?: d.fuelTankLitres,
+            ambientWhenParked = p[Keys.AMBIENT] ?: d.ambientWhenParked,
         )
     }
 
@@ -140,6 +144,8 @@ class SettingsRepository(context: Context) {
         p[Keys.HOME_PLACE] = DriveTimes.encode(s.homePlace)
         p[Keys.WORK_PLACE] = DriveTimes.encode(s.workPlace)
         p[Keys.HEADS_UP] = s.headsUpStrip
+        p[Keys.TANK] = s.fuelTankLitres
+        p[Keys.AMBIENT] = s.ambientWhenParked
         val dock = s.dockApps
         if (dock == null) p.remove(Keys.DOCK) else p[Keys.DOCK] = dock.joinToString("\n")
     }

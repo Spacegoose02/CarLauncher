@@ -91,6 +91,20 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
         }
     }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
+    private val parkedState = DrivingState()
+
+    /** Moving by the same rule as driving mode (on above 12 km/h, off after a minute stopped). */
+    val moving: StateFlow<Boolean> = speed.map { parkedState.update(it?.metersPerSecond, SystemClock.elapsedRealtime()) }
+        .distinctUntilChanged().stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /** The trip computer. */
+    val trip = graph.trips.trip
+
+    fun resetTrip() = graph.trips.reset()
+
+    /** The big clock shown when parked and left alone. */
+    var ambientOpen by mutableStateOf(false)
+
     private var lastStartActionsAt = 0L
 
     /** Between onStart and onStop: the OBD adapter only connects while the dashboard is showing. */
@@ -140,6 +154,13 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
     private val packageReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             viewModelScope.launch { graph.apps.refresh() }
+        // Each GPS fix moves the trip on, using the car's own speed when an OBD-II adapter gives one.
+        viewModelScope.launch {
+            speed.collect { s ->
+                val obd = obdReading.value
+                graph.trips.feed(obd.speedKmh?.let { it / 3.6f } ?: s?.metersPerSecond, obd.fuelPercent)
+            }
+        }
         }
     }
 
@@ -512,6 +533,7 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onBack() {
         when {
+            ambientOpen -> ambientOpen = false
             editDraft != null -> editDraft = null
             troubleCodesOpen -> troubleCodesOpen = false // drawn over everything else
             settingsOpen -> settingsOpen = false

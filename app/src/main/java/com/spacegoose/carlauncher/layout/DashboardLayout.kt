@@ -12,6 +12,8 @@ enum class WidgetType {
     PHONE,
     /** Rpm, coolant, fuel and battery from a Bluetooth OBD-II (ELM327) adapter. Hidden until one is set up. */
     CAR_DATA,
+    /** Distance, driving time, average and top speed, and fuel economy for the trip so far. */
+    TRIP,
 }
 
 @Serializable
