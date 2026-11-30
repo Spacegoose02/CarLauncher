@@ -44,6 +44,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.spacegoose.carlauncher.DashboardViewModel
 import com.spacegoose.carlauncher.layout.DashboardLayout
 import com.spacegoose.carlauncher.layout.WidgetType
+import com.spacegoose.carlauncher.layout.WidgetRow
+import com.spacegoose.carlauncher.layout.CardPos
+import com.spacegoose.carlauncher.layout.LayoutEditor
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.unit.Dp
 import com.spacegoose.carlauncher.headsup.HeadsUpKind
 import com.spacegoose.carlauncher.media.NowPlaying
 import com.spacegoose.carlauncher.settings.LauncherSettings
@@ -209,20 +217,59 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
         vm.graph.wavelengthWidget.isBound(settings.wavelengthWidgetId)
     }
     val obdSetUp = settings.obdAdapterAddress.isNotBlank()
-    // The chosen layout, minus modules that can't show: the Wavelength widget until it's added, car data until
-    // an OBD-II adapter is picked, and the map when the launcher is only half the screen (Waze has the other half).
-    val layout = remember(settings.layoutId, serverConfig, widgetBound, wide, obdSetUp) {
-        DashboardLayout.resolve(settings.layoutId, serverConfig.layouts)
-            .without {
-                (it == WidgetType.WAVELENGTH_WIDGET && !widgetBound) || (it == WidgetType.MAP && !wide) ||
-                    (it == WidgetType.CAR_DATA && !obdSetUp)
-            }
-            .let { if (wide) it else it.singleColumn() }
+    // Modules that can't show: the Wavelength widget until it's added, car data until an OBD-II adapter is
+    // picked, and the map when the launcher is only half the screen (Waze has the other half).
+    val hidden: (WidgetType) -> Boolean = {
+        (it == WidgetType.WAVELENGTH_WIDGET && !widgetBound) || (it == WidgetType.MAP && !wide) ||
+            (it == WidgetType.CAR_DATA && !obdSetUp)
     }
-    // The card the navigation card stands in for: the first of these on the dashboard. Speed, media and the
+    // The chosen layout: the one edited on screen, one from the config server, or a built-in.
+    val chosen = remember(settings.layoutId, settings.customLayoutJson, serverConfig) {
+        DashboardLayout.resolve(settings.layoutId, serverConfig.layouts, DashboardLayout.parseCustom(settings.customLayoutJson))
+    }
+    val layout = remember(chosen, widgetBound, wide, obdSetUp) {
+        chosen.without(hidden).let { if (wide) it else it.singleColumn() }
+    }
+    // While editing, the draft shows as it is: cards that can't show yet stand in as placeholders.
+    val draft = vm.editDraft
+    val shown = draft ?: layout
+    val page = vm.page.coerceIn(0, shown.pageCount - 1)
+    // The card the navigation card stands in for: the first of these on the page showing. Speed, media and the
     // map are never taken over.
-    val navHost = remember(layout) { NavHostOrder.firstOrNull(layout::contains) }
+    val navHost = remember(shown, page) { shown.typesOn(page).let { on -> NavHostOrder.firstOrNull { it in on } } }
+    val segments = remember(shown) { segmentsOf(shown) }
     LaunchedEffect(layout.hasMap) { if (!layout.hasMap) vm.mapPaneBounds = null }
+
+    // A stack of rows of cards. slot is the column's place among the card columns, or -1 for the map's column.
+    @Composable
+    fun CardsColumn(rows: List<WidgetRow>, modifier: Modifier, onPage: Int, slot: Int, order: Int) {
+        var n = order
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(gap)) {
+            rows.forEachIndexed { r, row ->
+                Row(Modifier.weight(row.weight).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    row.widgets.forEachIndexed { i, type ->
+                        val base = Modifier.weight(1f).fillMaxHeight()
+                        if (draft != null && type != WidgetType.MAP) {
+                            Box(base) {
+                                if (hidden(type)) NotSetUpCard(type, Modifier.fillMaxSize()) else Widget(type, Modifier.fillMaxSize())
+                                if (slot >= 0) {
+                                    EditCardOverlay(type, CardPos(onPage, slot, r, i), draft, vm::editLayout, Modifier.fillMaxSize())
+                                }
+                            }
+                        } else {
+                            // Not the map: its on-screen position places the floating map app.
+                            Widget(
+                                type,
+                                if (type == WidgetType.MAP) base else base.enterOnOpen(n++),
+                                hostsNavigation = type == navHost && onPage == page,
+                            )
+                        }
+                    }
+                }
+            }
+            if (draft != null && slot >= 0) EditColumnFooter(draft, onPage, slot, vm::editLayout)
+        }
+    }
 
     // Background, dashboard, then the full-screen player on top.
     Box(Modifier.fillMaxSize()) {
@@ -233,30 +280,45 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
                 .windowInsetsPadding(WindowInsets.safeDrawing)
         ) {
             // Cards ease in one after another when the launcher opens, left to right, top to bottom.
-            var cardOrder = 0
             Column(Modifier.fillMaxSize().padding(gap), verticalArrangement = Arrangement.spacedBy(gap)) {
                 Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    layout.columns.forEach { column ->
-                        Column(
-                            Modifier.weight(column.weight).fillMaxHeight(),
-                            verticalArrangement = Arrangement.spacedBy(gap),
-                        ) {
-                            column.rows.forEach { row ->
-                                Row(
-                                    Modifier.weight(row.weight).fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(gap),
-                                ) {
-                                    row.widgets.forEach {
-                                        val base = Modifier.weight(1f).fillMaxHeight()
-                                        // Not the map: its on-screen position places the floating map app.
-                                        Widget(it, if (it == WidgetType.MAP) base else base.enterOnOpen(cardOrder++), hostsNavigation = it == navHost)
+                    // The map's column stays put; the card columns either side of it swipe between pages.
+                    segments.forEach { seg ->
+                        when (seg) {
+                            is Segment.Map -> {
+                                val col = shown.columns[seg.column]
+                                CardsColumn(col.rows, Modifier.weight(col.weight).fillMaxHeight(), 0, -1, seg.column * 4)
+                            }
+                            is Segment.Cards -> {
+                                val weight = seg.slots.sumOf { shown.columns[shown.slots[it]].weight.toDouble() }.toFloat()
+                                PagedSide(shown.pageCount, page, { vm.page = it }, gap, Modifier.weight(weight).fillMaxHeight()) { p ->
+                                    val grid = shown.pageRows(p)
+                                    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                                        seg.slots.forEach { k ->
+                                            val col = shown.columns[shown.slots[k]]
+                                            CardsColumn(grid[k], Modifier.weight(col.weight).fillMaxHeight(), p, k, shown.slots[k] * 4)
+                                        }
                                     }
                                 }
                             }
                         }
                     }
                 }
-                Dock(
+                if (draft != null) {
+                    EditBar(
+                        layout = draft,
+                        page = page,
+                        onAddPage = {
+                            vm.editLayout(LayoutEditor::addPage)
+                            vm.page = (vm.editDraft?.pageCount ?: 1) - 1
+                        },
+                        onDeletePage = { vm.editLayout { LayoutEditor.removePage(it, page) } },
+                        onReset = vm::resetEditing,
+                        onCancel = vm::cancelEditing,
+                        onDone = vm::saveEditing,
+                        modifier = Modifier.fillMaxWidth().height(dockHeight),
+                    )
+                } else Dock(
                     apps = dock,
                     onOpenDrawer = { vm.drawerOpen = true },
                     onOpenMap = openMap,
@@ -275,13 +337,16 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
                             else -> Unit
                         }
                     },
-                    modifier = Modifier.fillMaxWidth().height(dockHeight).enterOnOpen(cardOrder),
+                    onLongPress = { vm.startEditing(context, chosen, wide) },
+                    pageCount = shown.pageCount,
+                    page = page,
+                    modifier = Modifier.fillMaxWidth().height(dockHeight).enterOnOpen(shown.columns.size * 4),
                 )
             }
 
             // With the map floating in its box, overlays stay beside it so the map never covers them: they open
             // over the widest stretch of columns on one side of the map.
-            val around = layout.widthAroundMap()
+            val around = shown.widthAroundMap()
             val overlayModifier = when {
                 !wide -> Modifier.fillMaxSize()
                 around == null -> Modifier.fillMaxHeight().fillMaxWidth(OverlayWidthFraction)
@@ -325,6 +390,7 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
                     onSetPlaceHere = vm::setPlaceHere,
                     onClearPlace = vm::clearPlace,
                     onClose = { vm.settingsOpen = false },
+                    onEditDashboard = { vm.startEditing(context, chosen, wide) },
                 )
             }
         }
@@ -427,5 +493,49 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
  */
 fun musicAccent(settings: LauncherSettings, nowPlaying: NowPlaying?, artTint: Color?): Color? =
     artTint.takeIf { settings.musicColors && nowPlaying?.isPlaying == true }
+
+/** A stretch of the dashboard: the map's column, or the card columns on one side of it. */
+private sealed interface Segment {
+    data class Map(val column: Int) : Segment
+    /** Positions in [DashboardLayout.slots]. */
+    data class Cards(val slots: List<Int>) : Segment
+}
+
+private fun segmentsOf(l: DashboardLayout): List<Segment> {
+    val m = l.mapColumn
+    if (m < 0) return listOf(Segment.Cards(l.slots.indices.toList()))
+    // Card columns left of the map have slot positions 0 until m; the rest come after it.
+    val left = (0 until m).toList()
+    val right = (m until l.slots.size).toList()
+    return listOfNotNull(
+        Segment.Cards(left).takeIf { left.isNotEmpty() },
+        Segment.Map(m),
+        Segment.Cards(right).takeIf { right.isNotEmpty() },
+    )
+}
+
+/**
+ * The card columns on one side of the map, swiping between pages. With cards on both sides of the map there are
+ * two of these, and both follow the shared [page], so a swipe on either turns the whole page.
+ */
+@Composable
+private fun PagedSide(
+    count: Int,
+    page: Int,
+    onPage: (Int) -> Unit,
+    gap: Dp,
+    modifier: Modifier,
+    content: @Composable (Int) -> Unit,
+) {
+    if (count <= 1) {
+        Box(modifier) { content(0) }
+        return
+    }
+    val state = rememberPagerState(initialPage = page) { count }
+    val report by rememberUpdatedState(onPage)
+    LaunchedEffect(state) { snapshotFlow { state.settledPage }.collect { report(it) } }
+    LaunchedEffect(page, count) { if (state.currentPage != page) state.animateScrollToPage(page) }
+    HorizontalPager(state, modifier, pageSpacing = gap) { p -> content(p) }
+}
 
 private val NavHostOrder = listOf(WidgetType.CLOCK, WidgetType.WEATHER, WidgetType.SPORTS, WidgetType.PHONE, WidgetType.CAR_DATA)

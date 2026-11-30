@@ -55,6 +55,8 @@ data class LauncherSettings(
     val mapPaneContent: MapPaneContent = MapPaneContent.OPEN_MAP,
     /** Which dashboard layout to use, by [com.spacegoose.carlauncher.layout.DashboardLayout.id]. */
     val layoutId: String = com.spacegoose.carlauncher.layout.DashboardLayout.DEFAULT_ID,
+    /** The layout made with "Edit dashboard", as JSON; empty until the dashboard is edited on screen. */
+    val customLayoutJson: String = "",
     val liveMapSource: LiveMapSource = LiveMapSource.IFRAME_PAGE,
     val autoLaunchMap: Boolean = false,
     /** Bigger buttons, dock and text for use while driving. */

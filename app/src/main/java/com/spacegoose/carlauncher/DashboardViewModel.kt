@@ -13,6 +13,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Rect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
@@ -469,8 +470,49 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
         if (mapInBox && settings.value.reopenMapOnHome) openMap(activity)
     }
 
+    /** The layout being edited on screen, or null when not editing. */
+    var editDraft by mutableStateOf<DashboardLayout?>(null)
+
+    /** The home page showing (0 is the main one). */
+    var page by mutableIntStateOf(0)
+
+    fun startEditing(context: Context, current: DashboardLayout, wide: Boolean) {
+        if (!wide) {
+            android.widget.Toast.makeText(context, "Make the launcher full screen to edit the dashboard", android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
+        drawerOpen = false
+        settingsOpen = false
+        nowPlayingOpen = false
+        quickState = null
+        editDraft = current.copy(id = DashboardLayout.CUSTOM_ID, name = "My dashboard")
+    }
+
+    fun editLayout(change: (DashboardLayout) -> DashboardLayout) {
+        editDraft = editDraft?.let(change)
+        page = page.coerceIn(0, (editDraft?.pageCount ?: 1) - 1)
+    }
+
+    fun saveEditing() {
+        val draft = editDraft ?: return
+        editDraft = null
+        updateSettings { it.copy(layoutId = DashboardLayout.CUSTOM_ID, customLayoutJson = draft.toJson()) }
+    }
+
+    fun cancelEditing() {
+        editDraft = null
+    }
+
+    /** Throw away the edited layout and go back to the built-in one. */
+    fun resetEditing() {
+        editDraft = null
+        page = 0
+        updateSettings { it.copy(layoutId = DashboardLayout.DEFAULT_ID, customLayoutJson = "") }
+    }
+
     fun onBack() {
         when {
+            editDraft != null -> editDraft = null
             troubleCodesOpen -> troubleCodesOpen = false // drawn over everything else
             settingsOpen -> settingsOpen = false
             drawerOpen -> drawerOpen = false
