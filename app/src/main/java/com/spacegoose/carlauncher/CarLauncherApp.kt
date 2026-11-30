@@ -50,4 +50,6 @@ class AppGraph(context: Context) {
     val images = ImageCache()
     /** Reads messages aloud. */
     val speaker = com.spacegoose.carlauncher.notifications.Speaker(context)
+    /** Distance, driving time, speeds and fuel for the trip so far. */
+    val trips = com.spacegoose.carlauncher.vehicle.TripRepository(context)
 }

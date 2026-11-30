@@ -106,6 +106,10 @@ data class LauncherSettings(
     val workPlace: com.spacegoose.carlauncher.vehicle.GeoPoint? = null,
     /** The strip above the dock: rain on the way, live games, drive times. */
     val headsUpStrip: Boolean = true,
+    /** The tank size in litres, for the trip computer's fuel economy; 0 when not set. */
+    val fuelTankLitres: Int = 0,
+    /** A big clock and the album art when parked and the screen hasn't been touched for a minute. */
+    val ambientWhenParked: Boolean = true,
 ) {
     companion object {
         const val NO_WIDGET = -1
