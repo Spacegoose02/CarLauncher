@@ -48,4 +48,6 @@ class AppGraph(context: Context) {
     /** Drive times home and to work, for the heads-up strip. */
     val driveTimes = com.spacegoose.carlauncher.headsup.DriveTimeRepository()
     val images = ImageCache()
+    /** Reads messages aloud. */
+    val speaker = com.spacegoose.carlauncher.notifications.Speaker(context)
 }

@@ -44,6 +44,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.spacegoose.carlauncher.DashboardViewModel
 import com.spacegoose.carlauncher.layout.DashboardLayout
 import com.spacegoose.carlauncher.layout.WidgetType
+import com.spacegoose.carlauncher.headsup.HeadsUpKind
 import com.spacegoose.carlauncher.media.NowPlaying
 import com.spacegoose.carlauncher.settings.LauncherSettings
 import com.spacegoose.carlauncher.settings.MapPaneContent
@@ -78,6 +79,10 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
     val troubleCodes by vm.troubleCodes.collectAsStateWithLifecycle()
     val weather by vm.weather.collectAsStateWithLifecycle()
     val headsUp by vm.headsUp.collectAsStateWithLifecycle()
+    val navigation by vm.navigation.collectAsStateWithLifecycle()
+    val messages by vm.messages.collectAsStateWithLifecycle()
+    val recentCalls by vm.recentCalls.collectAsStateWithLifecycle()
+    val incomingCall by vm.incomingCall.collectAsStateWithLifecycle()
     val sports by vm.sports.collectAsStateWithLifecycle()
     // The background glows with the album art while a song plays (see [musicAccent]).
     val musicTint = musicAccent(settings, nowPlaying, artTint)
@@ -147,7 +152,13 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
     }
 
     @Composable
-    fun Widget(type: WidgetType, modifier: Modifier) {
+    fun Widget(type: WidgetType, modifier: Modifier, hostsNavigation: Boolean = false) {
+        // While navigating, the next turn takes over one card (see navHost) rather than moving anything.
+        val nav = navigation
+        if (nav != null && hostsNavigation) {
+            NavigationCard(nav, onOpen = { vm.openPackage(context, nav.packageName) }, modifier = modifier)
+            return
+        }
         when (type) {
             WidgetType.CLOCK -> ClockCard(modifier)
             WidgetType.SPEEDOMETER -> SpeedCard(speed, speedStatus, settings.speedUnit, vm::onLocationPermissionResult, modifier)
@@ -176,6 +187,8 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
                 onPermissionResult = vm::onContactsPermissionResult,
                 onCall = { vm.callContact(context, it) },
                 onOpenKeypad = { vm.openPhoneApp(context) },
+                recents = recentCalls,
+                onCallNumber = { vm.callNumber(context, it) },
                 modifier = modifier,
             )
             WidgetType.CAR_DATA -> CarDataCard(
@@ -206,6 +219,9 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
             }
             .let { if (wide) it else it.singleColumn() }
     }
+    // The card the navigation card stands in for: the first of these on the dashboard. Speed, media and the
+    // map are never taken over.
+    val navHost = remember(layout) { NavHostOrder.firstOrNull(layout::contains) }
     LaunchedEffect(layout.hasMap) { if (!layout.hasMap) vm.mapPaneBounds = null }
 
     // Background, dashboard, then the full-screen player on top.
@@ -233,7 +249,7 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
                                     row.widgets.forEach {
                                         val base = Modifier.weight(1f).fillMaxHeight()
                                         // Not the map: its on-screen position places the floating map app.
-                                        Widget(it, if (it == WidgetType.MAP) base else base.enterOnOpen(cardOrder++))
+                                        Widget(it, if (it == WidgetType.MAP) base else base.enterOnOpen(cardOrder++), hostsNavigation = it == navHost)
                                     }
                                 }
                             }
@@ -250,7 +266,15 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
                     // What matters right now (rain, live games, drive times) rides in the dock, so the cards
                     // and the map box never move when it changes.
                     headsUp = headsUp,
-                    onCheckEngine = vm::openTroubleCodes,
+                    onVoice = { vm.startVoice(context) },
+                    onQuickControls = { vm.openQuickControls(activity) },
+                    onHeadsUpTap = { item ->
+                        when (item.kind) {
+                            HeadsUpKind.CHECK_ENGINE -> vm.openTroubleCodes()
+                            HeadsUpKind.MESSAGE -> vm.openMessageKey = item.ref
+                            else -> Unit
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth().height(dockHeight).enterOnOpen(cardOrder),
                 )
             }
@@ -324,6 +348,35 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
             )
         }
 
+        // Quick controls, dropped down over the dashboard.
+        vm.quickState?.let { q ->
+            QuickControlsPanel(
+                state = q,
+                onVolume = vm::setVolume,
+                onBrightness = { vm.setBrightness(activity, it) },
+                onAllowSystemBrightness = { vm.allowSystemBrightness(context) },
+                onWifi = { vm.quickWifi(context) },
+                onBluetooth = { vm.quickBluetooth(context) },
+                onHotspot = { vm.quickHotspot(context) },
+                onClose = { vm.quickState = null },
+                modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
+            )
+        }
+
+        // A message opened from its chip.
+        val openMessage = vm.openMessageKey?.let { key -> messages.firstOrNull { it.key == key } }
+        if (openMessage != null) {
+            MessagePanel(
+                message = openMessage,
+                driving = LocalReducedMotion.current,
+                onReadAloud = { vm.readMessageAloud(openMessage) },
+                onReply = { vm.replyToMessage(context, openMessage.key, it) },
+                onDismiss = { vm.dismissMessage(openMessage.key) },
+                onClose = { vm.openMessageKey = null },
+                modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
+            )
+        }
+
         // The full-screen player covers the dashboard until it's closed.
         val playingNow = nowPlaying
         AnimatedVisibility(
@@ -350,6 +403,21 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
                 )
             }
         }
+
+        // A ringing call covers everything, with buttons big enough to hit without looking.
+        val ringing = incomingCall
+        AnimatedVisibility(visible = ringing != null, enter = fadeIn(tween(200)), exit = fadeOut(tween(200))) {
+            var shownCall by remember { mutableStateOf(ringing) }
+            if (ringing != null) shownCall = ringing
+            shownCall?.let { call ->
+                IncomingCallScreen(
+                    call = call,
+                    onAnswer = { vm.answerCall() },
+                    onDecline = { vm.declineCall() },
+                    modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
+                )
+            }
+        }
     }
 }
 
@@ -359,3 +427,5 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
  */
 fun musicAccent(settings: LauncherSettings, nowPlaying: NowPlaying?, artTint: Color?): Color? =
     artTint.takeIf { settings.musicColors && nowPlaying?.isPlaying == true }
+
+private val NavHostOrder = listOf(WidgetType.CLOCK, WidgetType.WEATHER, WidgetType.SPORTS, WidgetType.PHONE, WidgetType.CAR_DATA)

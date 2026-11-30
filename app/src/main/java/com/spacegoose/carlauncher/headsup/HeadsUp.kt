@@ -1,6 +1,8 @@
 package com.spacegoose.carlauncher.headsup
 
 import com.spacegoose.carlauncher.integrations.sports.GameState
+import com.spacegoose.carlauncher.notifications.IncomingMessage
+import com.spacegoose.carlauncher.notifications.Messages
 import com.spacegoose.carlauncher.integrations.sports.TeamScore
 import com.spacegoose.carlauncher.integrations.weather.WeatherNow
 import com.spacegoose.carlauncher.vehicle.obd.DtcKind
@@ -9,7 +11,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-enum class HeadsUpKind { CHECK_ENGINE, WEATHER_ALERT, RAIN, LIVE_SCORE, DRIVE_TIME }
+enum class HeadsUpKind { CHECK_ENGINE, MESSAGE, WEATHER_ALERT, RAIN, LIVE_SCORE, DRIVE_TIME }
 
 /** One chip on the heads-up strip: a glance-sized fact that matters right now. */
 data class HeadsUpItem(
@@ -21,6 +23,8 @@ data class HeadsUpItem(
     val urgent: Boolean = false,
     /** Stable id, so chips animate in and out on their own. */
     val id: String = "$kind:$title",
+    /** What a tap acts on: for a message, its notification key. */
+    val ref: String? = null,
 )
 
 /**
@@ -41,9 +45,16 @@ object HeadsUp {
         zone: ZoneId = ZoneId.systemDefault(),
         use24h: Boolean = false,
         engine: TroubleCodeReport? = null,
+        messages: List<IncomingMessage> = emptyList(),
     ): List<HeadsUpItem> {
         val items = mutableListOf<HeadsUpItem>()
         checkEngine(engine)?.let { items += it }
+        Messages.forDisplay(messages, now).forEach { m ->
+            items += HeadsUpItem(
+                HeadsUpKind.MESSAGE, "💬", m.sender, m.text,
+                id = "${HeadsUpKind.MESSAGE}:${m.key}", ref = m.key,
+            )
+        }
         if (weather != null) {
             if (weather.hasAlert && weather.alert.isNotBlank()) {
                 items += HeadsUpItem(HeadsUpKind.WEATHER_ALERT, "⚠️", "Weather alert", weather.alert.trim(), urgent = true)
