@@ -212,6 +212,27 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
     /** Turn-by-turn from Google Maps, Waze and others, read from their navigation notification. */
     val navigation = com.spacegoose.carlauncher.notifications.NotificationHub.navigation
 
+    /**
+     * Opens the voice assistant: the hands-free voice command screen (Google Assistant on most head units),
+     * then voice search, then the general assistant.
+     */
+    fun startVoice(context: Context) {
+        val tries = listOf(
+            Intent(Intent.ACTION_VOICE_COMMAND),
+            Intent(android.speech.RecognizerIntent.ACTION_VOICE_SEARCH_HANDS_FREE),
+            Intent(Intent.ACTION_ASSIST),
+        )
+        for (intent in tries) {
+            try {
+                context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return
+            } catch (e: Exception) {
+                // try the next one
+            }
+        }
+        android.widget.Toast.makeText(context, "No voice assistant found on this device.", android.widget.Toast.LENGTH_SHORT).show()
+    }
+
     /** Brings an app forward by package, e.g. the navigation app behind the navigation card. */
     fun openPackage(context: Context, packageName: String) {
         val launch = context.packageManager.getLaunchIntentForPackage(packageName) ?: return

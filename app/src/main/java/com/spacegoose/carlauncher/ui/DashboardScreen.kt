@@ -260,6 +260,7 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
                     // What matters right now (rain, live games, drive times) rides in the dock, so the cards
                     // and the map box never move when it changes.
                     headsUp = headsUp,
+                    onVoice = { vm.startVoice(context) },
                     onCheckEngine = vm::openTroubleCodes,
                     modifier = Modifier.fillMaxWidth().height(dockHeight).enterOnOpen(cardOrder),
                 )
