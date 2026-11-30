@@ -98,6 +98,7 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
     val incomingCall by vm.incomingCall.collectAsStateWithLifecycle()
     val sports by vm.sports.collectAsStateWithLifecycle()
     val trip by vm.trip.collectAsStateWithLifecycle()
+    val wallpaperPhoto by vm.wallpaperPhoto.collectAsStateWithLifecycle()
     val moving by vm.moving.collectAsStateWithLifecycle()
     // The background glows with the album art while a song plays (see [musicAccent]).
     val musicTint = musicAccent(settings, nowPlaying, artTint)
@@ -308,7 +309,12 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
                 }
             },
     ) {
-        MusicBackdrop(musicTint, if (musicTint != null) nowPlaying?.art else null)
+        WallpaperLayer(settings.background, wallpaperPhoto, androidx.compose.material3.MaterialTheme.colorScheme.primary)
+        MusicBackdrop(
+            musicTint,
+            if (musicTint != null) nowPlaying?.art else null,
+            opaque = settings.background == com.spacegoose.carlauncher.settings.BackgroundStyle.PLAIN,
+        )
         Box(
             Modifier
                 .fillMaxSize()
@@ -426,6 +432,8 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
                     onClearPlace = vm::clearPlace,
                     onClose = { vm.settingsOpen = false },
                     onEditDashboard = { vm.startEditing(context, chosen, wide) },
+                    onPickWallpaper = { vm.setWallpaperPhoto(context, it) },
+                    iconPacks = { vm.iconPacks(context) },
                 )
             }
         }

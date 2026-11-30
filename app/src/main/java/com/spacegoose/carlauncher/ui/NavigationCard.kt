@@ -82,6 +82,7 @@ fun NavigationCard(nav: NavInstruction, onOpen: () -> Unit, modifier: Modifier =
                                 fontSize = distance,
                                 lineHeight = distance,
                                 fontWeight = FontWeight.Bold,
+                                fontFamily = LocalDisplayFont.current,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                             )

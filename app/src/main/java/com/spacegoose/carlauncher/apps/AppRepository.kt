@@ -24,18 +24,23 @@ class AppRepository(context: Context) {
     private val _apps = MutableStateFlow<List<AppEntry>>(emptyList())
     val apps: StateFlow<List<AppEntry>> = _apps.asStateFlow()
 
+    /** The icon pack to draw app icons from (package name), or empty for the apps' own. */
+    @Volatile var iconPack: String = ""
+
     suspend fun refresh() {
         _apps.value = withContext(Dispatchers.IO) {
             val pm = appContext.packageManager
+            val pack = iconPack.takeIf { it.isNotEmpty() }?.let { runCatching { IconPack(appContext, it) }.getOrNull() }
             val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
             @Suppress("DEPRECATION")
             pm.queryIntentActivities(query, 0)
                 .filter { it.activityInfo.packageName != appContext.packageName }
                 .map { ri ->
+                    val component = ComponentName(ri.activityInfo.packageName, ri.activityInfo.name)
                     AppEntry(
-                        component = ComponentName(ri.activityInfo.packageName, ri.activityInfo.name),
+                        component = component,
                         label = ri.loadLabel(pm).toString(),
-                        icon = ri.loadIcon(pm).toBitmap(ICON_PX, ICON_PX).asImageBitmap(),
+                        icon = (pack?.icon(component) ?: ri.loadIcon(pm)).toBitmap(ICON_PX, ICON_PX).asImageBitmap(),
                     )
                 }
                 .sortedBy { it.label.lowercase() }

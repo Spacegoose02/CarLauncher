@@ -66,6 +66,9 @@ class SettingsRepository(context: Context) {
         val HEADS_UP = booleanPreferencesKey("heads_up_strip")
         val TANK = intPreferencesKey("fuel_tank_litres")
         val AMBIENT = booleanPreferencesKey("ambient_when_parked")
+        val DISPLAY_FONT = stringPreferencesKey("display_font")
+        val BACKGROUND = stringPreferencesKey("background")
+        val ICON_PACK = stringPreferencesKey("icon_pack")
     }
 
     private fun read(p: Preferences): LauncherSettings {
@@ -107,6 +110,9 @@ class SettingsRepository(context: Context) {
             headsUpStrip = p[Keys.HEADS_UP] ?: d.headsUpStrip,
             fuelTankLitres = p[Keys.TANK] ?: d.fuelTankLitres,
             ambientWhenParked = p[Keys.AMBIENT] ?: d.ambientWhenParked,
+            displayFont = enumOr(p[Keys.DISPLAY_FONT], d.displayFont),
+            background = enumOr(p[Keys.BACKGROUND], d.background),
+            iconPack = p[Keys.ICON_PACK] ?: d.iconPack,
         )
     }
 
@@ -146,6 +152,9 @@ class SettingsRepository(context: Context) {
         p[Keys.HEADS_UP] = s.headsUpStrip
         p[Keys.TANK] = s.fuelTankLitres
         p[Keys.AMBIENT] = s.ambientWhenParked
+        p[Keys.DISPLAY_FONT] = s.displayFont.name
+        p[Keys.BACKGROUND] = s.background.name
+        p[Keys.ICON_PACK] = s.iconPack
         val dock = s.dockApps
         if (dock == null) p.remove(Keys.DOCK) else p[Keys.DOCK] = dock.joinToString("\n")
     }

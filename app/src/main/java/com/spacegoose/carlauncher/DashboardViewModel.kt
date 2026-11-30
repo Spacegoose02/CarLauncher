@@ -22,6 +22,8 @@ import androidx.lifecycle.viewModelScope
 import com.spacegoose.carlauncher.apps.AppEntry
 import com.spacegoose.carlauncher.apps.AppRepository
 import com.spacegoose.carlauncher.settings.LauncherSettings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withTimeoutOrNull
@@ -102,6 +104,23 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
 
     fun resetTrip() = graph.trips.reset()
 
+    /** The photo behind the cards when the background is "Your photo". */
+    val wallpaperPhoto = kotlinx.coroutines.flow.MutableStateFlow<androidx.compose.ui.graphics.ImageBitmap?>(null)
+
+    fun setWallpaperPhoto(context: Context, uri: android.net.Uri) {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) { graph.wallpaper.save(uri) }
+            if (!ok) {
+                android.widget.Toast.makeText(context, "Couldn't use that picture", android.widget.Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            wallpaperPhoto.value = withContext(Dispatchers.IO) { graph.wallpaper.load() }
+            updateSettings { it.copy(background = com.spacegoose.carlauncher.settings.BackgroundStyle.PHOTO) }
+        }
+    }
+
+    fun iconPacks(context: Context) = com.spacegoose.carlauncher.apps.IconPacks.installed(context)
+
     /** The big clock shown when parked and left alone. */
     var ambientOpen by mutableStateOf(false)
 
@@ -159,7 +178,14 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch { settings.collect { graph.media.preference = it.mediaSource } }
-        viewModelScope.launch { graph.apps.refresh() }
+        // App icons, from the chosen icon pack when there is one; changing the pack redraws them.
+        viewModelScope.launch {
+            settings.map { it.iconPack }.distinctUntilChanged().collect { pack ->
+                graph.apps.iconPack = pack
+                graph.apps.refresh()
+            }
+        }
+        viewModelScope.launch { wallpaperPhoto.value = withContext(Dispatchers.IO) { graph.wallpaper.load() } }
         // Each GPS fix moves the trip on, using the car's own speed when an OBD-II adapter gives one.
         viewModelScope.launch {
             speed.collect { s ->

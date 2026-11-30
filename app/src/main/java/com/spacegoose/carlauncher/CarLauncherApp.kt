@@ -52,4 +52,6 @@ class AppGraph(context: Context) {
     val speaker = com.spacegoose.carlauncher.notifications.Speaker(context)
     /** Distance, driving time, speeds and fuel for the trip so far. */
     val trips = com.spacegoose.carlauncher.vehicle.TripRepository(context)
+    /** The photo picked as the background. */
+    val wallpaper = com.spacegoose.carlauncher.system.WallpaperStore(context)
 }
