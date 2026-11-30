@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.DropdownMenu
@@ -60,6 +61,8 @@ fun Dock(
     onHeadsUpTap: (HeadsUpItem) -> Unit = {},
     /** The voice assistant ("navigate home", "call Mom"); null hides the mic. */
     onVoice: (() -> Unit)? = null,
+    /** Volume, brightness, Wi-Fi, Bluetooth and hotspot. */
+    onQuickControls: (() -> Unit)? = null,
 ) {
     val swipeUp = with(LocalDensity.current) { SwipeUpDistance.toPx() }
     Surface(
@@ -90,7 +93,7 @@ fun Dock(
         BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
             // Size the icons so the whole dock fits the space it has (the dock sits under the widget
             // column next to the map box). Below 48dp the apps scroll instead of shrinking further.
-            val slots = apps.size + 3 + (if (onVoice != null) 1 else 0)
+            val slots = apps.size + 3 + (if (onVoice != null) 1 else 0) + (if (onQuickControls != null) 1 else 0)
             val gap = 8.dp
             val fit = (maxWidth - gap * (slots - 1)) / slots
             val size = minOf(fit, maxHeight - 16.dp, TouchTarget + 8.dp).coerceAtLeast(48.dp)
@@ -120,6 +123,7 @@ fun Dock(
                 if (headsUp.isNotEmpty()) {
                     HeadsUpChips(headsUp, height = size, modifier = Modifier.weight(1f), onTap = onHeadsUpTap)
                 }
+                if (onQuickControls != null) DockButton(Icons.Filled.Tune, "Quick controls", size, onQuickControls)
                 DockButton(Icons.Filled.Settings, "Launcher settings", size, onOpenSettings)
             }
         }

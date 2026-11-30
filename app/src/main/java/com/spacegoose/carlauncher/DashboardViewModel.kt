@@ -240,6 +240,44 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
         android.widget.Toast.makeText(context, "No voice assistant found on this device.", android.widget.Toast.LENGTH_SHORT).show()
     }
 
+    private val quickControls = com.spacegoose.carlauncher.system.QuickControls(app)
+
+    /** The quick controls panel's state while it's open, null when closed. */
+    var quickState by mutableStateOf<com.spacegoose.carlauncher.system.QuickState?>(null)
+
+    fun openQuickControls(activity: android.app.Activity?) {
+        drawerOpen = false
+        settingsOpen = false
+        quickState = quickControls.read(activity)
+    }
+
+    fun setVolume(fraction: Float) {
+        quickControls.setVolume(fraction)
+        quickState = quickState?.copy(volume = fraction)
+    }
+
+    fun setBrightness(activity: android.app.Activity?, fraction: Float) {
+        quickControls.setBrightness(activity, fraction)
+        quickState = quickState?.copy(brightness = fraction)
+    }
+
+    /** Starts the first of [intents] the device can open (system panels differ between head units). */
+    fun openFirst(context: Context, intents: List<Intent>) {
+        for (intent in intents) {
+            try {
+                context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return
+            } catch (e: Exception) {
+                // try the next one
+            }
+        }
+    }
+
+    fun quickWifi(context: Context) = openFirst(context, listOf(quickControls.wifiIntent(), Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)))
+    fun quickBluetooth(context: Context) = openFirst(context, listOf(quickControls.bluetoothIntent()))
+    fun quickHotspot(context: Context) = openFirst(context, quickControls.hotspotIntents())
+    fun allowSystemBrightness(context: Context) = openFirst(context, listOf(quickControls.allowBrightnessIntent()))
+
     /** A ringing call (from the phone app's notification), shown full screen with big buttons. */
     val incomingCall = com.spacegoose.carlauncher.notifications.NotificationHub.call
 
@@ -437,6 +475,8 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
             settingsOpen -> settingsOpen = false
             drawerOpen -> drawerOpen = false
             nowPlayingOpen -> nowPlayingOpen = false
+            quickState != null -> quickState = null
+            openMessageKey != null -> openMessageKey = null
         }
     }
 

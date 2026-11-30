@@ -267,6 +267,7 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
                     // and the map box never move when it changes.
                     headsUp = headsUp,
                     onVoice = { vm.startVoice(context) },
+                    onQuickControls = { vm.openQuickControls(activity) },
                     onHeadsUpTap = { item ->
                         when (item.kind) {
                             HeadsUpKind.CHECK_ENGINE -> vm.openTroubleCodes()
@@ -343,6 +344,21 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
                 onScan = vm::scanTroubleCodes,
                 onClear = vm::clearTroubleCodes,
                 onClose = { vm.troubleCodesOpen = false },
+                modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
+            )
+        }
+
+        // Quick controls, dropped down over the dashboard.
+        vm.quickState?.let { q ->
+            QuickControlsPanel(
+                state = q,
+                onVolume = vm::setVolume,
+                onBrightness = { vm.setBrightness(activity, it) },
+                onAllowSystemBrightness = { vm.allowSystemBrightness(context) },
+                onWifi = { vm.quickWifi(context) },
+                onBluetooth = { vm.quickBluetooth(context) },
+                onHotspot = { vm.quickHotspot(context) },
+                onClose = { vm.quickState = null },
                 modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
             )
         }

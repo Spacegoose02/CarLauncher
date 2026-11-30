@@ -13,6 +13,9 @@
     <!-- Phone module: contacts to call with one tap, and calling without stopping at the dialer -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.CALL_PHONE" />
+    <!-- Quick controls: system screen brightness (granted on its own screen) and Wi-Fi state -->
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <!-- Recent calls on the phone card -->
     <uses-permission android:name="android.permission.READ_CALL_LOG" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
