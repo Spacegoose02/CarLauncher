@@ -13,6 +13,8 @@
     <!-- Phone module: contacts to call with one tap, and calling without stopping at the dialer -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.CALL_PHONE" />
+    <!-- Recent calls on the phone card -->
+    <uses-permission android:name="android.permission.READ_CALL_LOG" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
 
     <!-- Car data module: the Bluetooth OBD-II (ELM327) adapter -->

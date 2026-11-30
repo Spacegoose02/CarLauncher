@@ -41,6 +41,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.spacegoose.carlauncher.phone.QuickContact
+import com.spacegoose.carlauncher.phone.RecentCall
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.filled.CallMissed
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.LocalContentColor
 
 /** Favourite (then all) contacts as big buttons that call straight away, and a keypad button. */
 @Composable
@@ -51,6 +58,8 @@ fun PhoneCard(
     onCall: (QuickContact) -> Unit,
     onOpenKeypad: () -> Unit,
     modifier: Modifier = Modifier,
+    recents: List<RecentCall> = emptyList(),
+    onCallNumber: (String) -> Unit = {},
 ) {
     // Contacts to read them; calling to ring straight away instead of stopping at the dialer.
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -78,7 +87,7 @@ fun PhoneCard(
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(8.dp))
                     Button(
-                        onClick = { permissions.launch(arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE)) },
+                        onClick = { permissions.launch(arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE, Manifest.permission.READ_CALL_LOG)) },
                         modifier = Modifier.heightIn(min = target - 8.dp),
                     ) { Text("Allow") }
                 }
@@ -86,7 +95,27 @@ fun PhoneCard(
                     Text("No contacts yet. Connect your phone to the car to bring them over.", textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                else -> BoxWithConstraints(Modifier.fillMaxSize()) {
+                else -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (recents.isNotEmpty()) {
+                    // The last few calls, one tap to call back; missed ones in red.
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(recents, key = { it.number }) { call ->
+                            FilledTonalButton(
+                                onClick = { onCallNumber(call.number) },
+                                modifier = Modifier.heightIn(min = target - 8.dp),
+                            ) {
+                                Icon(
+                                    if (call.missed) Icons.Filled.CallMissed else Icons.Filled.History,
+                                    null,
+                                    tint = if (call.missed) androidx.compose.ui.graphics.Color(0xFFE53935) else LocalContentColor.current,
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(call.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+                BoxWithConstraints(Modifier.fillMaxSize()) {
                     // Two across in a narrow card, more when there's room; each at least a touch target tall.
                     val columns = (maxWidth / 180.dp).toInt().coerceIn(1, 4)
                     LazyVerticalGrid(
@@ -96,6 +125,7 @@ fun PhoneCard(
                     ) {
                         items(contacts, key = { it.id }) { c -> ContactButton(c, target) { onCall(c) } }
                     }
+                }
                 }
             }
         }

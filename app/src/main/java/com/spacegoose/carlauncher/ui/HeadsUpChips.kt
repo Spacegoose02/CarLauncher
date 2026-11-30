@@ -52,7 +52,7 @@ fun HeadsUpChips(
     items: List<HeadsUpItem>,
     height: Dp,
     modifier: Modifier = Modifier,
-    onCheckEngine: () -> Unit = {},
+    onTap: (HeadsUpItem) -> Unit = {},
 ) {
     // Keep the last chips while they fade out, so they don't vanish before the fade.
     var shown by remember { mutableStateOf(items) }
@@ -69,8 +69,10 @@ fun HeadsUpChips(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             items(shown, key = { it.id }) { item ->
-                // The check engine chip opens the trouble codes; the others are only to read.
-                val tap = if (item.kind == HeadsUpKind.CHECK_ENGINE) Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onCheckEngine) else Modifier
+                // The check engine chip opens the trouble codes and a message chip opens the message; the
+                // others are only to read.
+                val tappable = item.kind == HeadsUpKind.CHECK_ENGINE || item.kind == HeadsUpKind.MESSAGE
+                val tap = if (tappable) Modifier.clip(RoundedCornerShape(50)).clickable { onTap(item) } else Modifier
                 HeadsUpChip(item, Modifier.animateItem().fillMaxHeight().then(tap))
             }
         }

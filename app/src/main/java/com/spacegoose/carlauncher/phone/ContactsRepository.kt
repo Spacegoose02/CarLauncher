@@ -23,6 +23,11 @@ import kotlinx.coroutines.withContext
 
 data class QuickContact(val id: Long, val name: String, val number: String, val favourite: Boolean)
 
+/** A call from the call log, newest first. */
+data class RecentCall(val number: String, val name: String, val type: Int, val time: Long) {
+    val missed: Boolean get() = type == android.provider.CallLog.Calls.MISSED_TYPE
+}
+
 /**
  * Contacts for the phone module. On a head unit these are usually the phone's contacts, copied over
  * Bluetooth by the head unit's own phone app. Favourites and frequent contacts come first, then everyone
@@ -34,6 +39,9 @@ class ContactsRepository(context: Context) {
 
     private val _contacts = MutableStateFlow<List<QuickContact>>(emptyList())
     val contacts: StateFlow<List<QuickContact>> = _contacts.asStateFlow()
+    private val _recents = MutableStateFlow<List<RecentCall>>(emptyList())
+    /** The last few calls, one per number; empty without call log access. */
+    val recents: StateFlow<List<RecentCall>> = _recents.asStateFlow()
     private val _hasPermission = MutableStateFlow(false)
     val hasPermission: StateFlow<Boolean> = _hasPermission.asStateFlow()
 
@@ -56,6 +64,9 @@ class ContactsRepository(context: Context) {
     }
 
     fun refresh() {
+        if (granted(Manifest.permission.READ_CALL_LOG)) {
+            scope.launch { _recents.value = withContext(Dispatchers.IO) { runCatching { loadRecents() }.getOrDefault(emptyList()) } }
+        }
         val granted = granted(Manifest.permission.READ_CONTACTS)
         _hasPermission.value = granted
         if (!granted) {
@@ -101,6 +112,25 @@ class ContactsRepository(context: Context) {
         return (first + rest).take(MAX_CONTACTS)
     }
 
+    private fun loadRecents(): List<RecentCall> {
+        val calls = mutableListOf<RecentCall>()
+        appContext.contentResolver.query(
+            android.provider.CallLog.Calls.CONTENT_URI,
+            arrayOf(
+                android.provider.CallLog.Calls.NUMBER, android.provider.CallLog.Calls.CACHED_NAME,
+                android.provider.CallLog.Calls.TYPE, android.provider.CallLog.Calls.DATE,
+            ),
+            null, null, "${android.provider.CallLog.Calls.DATE} DESC",
+        )?.use { c ->
+            while (c.moveToNext() && calls.size < MAX_RECENTS) {
+                val number = c.getString(0)?.takeIf { it.isNotBlank() } ?: continue
+                if (calls.any { it.number == number }) continue
+                calls += RecentCall(number, c.getString(1)?.takeIf { it.isNotBlank() } ?: number, c.getInt(2), c.getLong(3))
+            }
+        }
+        return calls
+    }
+
     /** Calls [number] directly when allowed, otherwise opens it in the dialer to confirm. */
     fun call(context: Context, number: String) {
         val uri = Uri.fromParts("tel", number, null)
@@ -138,6 +168,7 @@ class ContactsRepository(context: Context) {
 
     private companion object {
         const val MAX_CONTACTS = 300
+        const val MAX_RECENTS = 4
         val PHONE_APP_WORDS = listOf("Phone", "Dialer", "Telephone", "Bluetooth")
     }
 }

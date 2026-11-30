@@ -44,6 +44,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.spacegoose.carlauncher.DashboardViewModel
 import com.spacegoose.carlauncher.layout.DashboardLayout
 import com.spacegoose.carlauncher.layout.WidgetType
+import com.spacegoose.carlauncher.headsup.HeadsUpKind
 import com.spacegoose.carlauncher.media.NowPlaying
 import com.spacegoose.carlauncher.settings.LauncherSettings
 import com.spacegoose.carlauncher.settings.MapPaneContent
@@ -79,6 +80,9 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
     val weather by vm.weather.collectAsStateWithLifecycle()
     val headsUp by vm.headsUp.collectAsStateWithLifecycle()
     val navigation by vm.navigation.collectAsStateWithLifecycle()
+    val messages by vm.messages.collectAsStateWithLifecycle()
+    val recentCalls by vm.recentCalls.collectAsStateWithLifecycle()
+    val incomingCall by vm.incomingCall.collectAsStateWithLifecycle()
     val sports by vm.sports.collectAsStateWithLifecycle()
     // The background glows with the album art while a song plays (see [musicAccent]).
     val musicTint = musicAccent(settings, nowPlaying, artTint)
@@ -183,6 +187,8 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
                 onPermissionResult = vm::onContactsPermissionResult,
                 onCall = { vm.callContact(context, it) },
                 onOpenKeypad = { vm.openPhoneApp(context) },
+                recents = recentCalls,
+                onCallNumber = { vm.callNumber(context, it) },
                 modifier = modifier,
             )
             WidgetType.CAR_DATA -> CarDataCard(
@@ -261,7 +267,13 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
                     // and the map box never move when it changes.
                     headsUp = headsUp,
                     onVoice = { vm.startVoice(context) },
-                    onCheckEngine = vm::openTroubleCodes,
+                    onHeadsUpTap = { item ->
+                        when (item.kind) {
+                            HeadsUpKind.CHECK_ENGINE -> vm.openTroubleCodes()
+                            HeadsUpKind.MESSAGE -> vm.openMessageKey = item.ref
+                            else -> Unit
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth().height(dockHeight).enterOnOpen(cardOrder),
                 )
             }
@@ -335,6 +347,20 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
             )
         }
 
+        // A message opened from its chip.
+        val openMessage = vm.openMessageKey?.let { key -> messages.firstOrNull { it.key == key } }
+        if (openMessage != null) {
+            MessagePanel(
+                message = openMessage,
+                driving = LocalReducedMotion.current,
+                onReadAloud = { vm.readMessageAloud(openMessage) },
+                onReply = { vm.replyToMessage(context, openMessage.key, it) },
+                onDismiss = { vm.dismissMessage(openMessage.key) },
+                onClose = { vm.openMessageKey = null },
+                modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
+            )
+        }
+
         // The full-screen player covers the dashboard until it's closed.
         val playingNow = nowPlaying
         AnimatedVisibility(
@@ -357,6 +383,21 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
                         vm.graph.media.openSourceApp()
                     },
                     onClose = { vm.nowPlayingOpen = false },
+                    modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
+                )
+            }
+        }
+
+        // A ringing call covers everything, with buttons big enough to hit without looking.
+        val ringing = incomingCall
+        AnimatedVisibility(visible = ringing != null, enter = fadeIn(tween(200)), exit = fadeOut(tween(200))) {
+            var shownCall by remember { mutableStateOf(ringing) }
+            if (ringing != null) shownCall = ringing
+            shownCall?.let { call ->
+                IncomingCallScreen(
+                    call = call,
+                    onAnswer = { vm.answerCall() },
+                    onDecline = { vm.declineCall() },
                     modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
                 )
             }

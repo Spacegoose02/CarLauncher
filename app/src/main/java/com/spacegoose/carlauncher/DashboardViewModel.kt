@@ -66,6 +66,7 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
     // Phone module
     val contacts = graph.contacts.contacts
     val contactsAllowed = graph.contacts.hasPermission
+    val recentCalls = graph.contacts.recents
 
     // Car data module (Bluetooth OBD-II)
     val obdReading = graph.obd.reading
@@ -105,13 +106,17 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
     /** The heads-up strip above the dock: check engine, weather alerts, rain on the way, live games, drive times. */
     val headsUp: StateFlow<List<HeadsUpItem>> = combine(
         combine(settings, weather, sports, graph.driveTimes.times, minuteTicker()) { s, w, sp, drives, now ->
-            { engine: TroubleCodeReport ->
+            { engine: TroubleCodeReport, msgs: List<com.spacegoose.carlauncher.notifications.IncomingMessage> ->
                 if (!s.headsUpStrip) emptyList<HeadsUpItem>()
-                else HeadsUp.pick(w.now, sp.rows, drives, now, use24h = DateFormat.is24HourFormat(getApplication()), engine = engine)
+                else HeadsUp.pick(
+                    w.now, sp.rows, drives, now,
+                    use24h = DateFormat.is24HourFormat(getApplication()), engine = engine, messages = msgs,
+                )
             }
         },
         graph.obd.troubleCodes,
-    ) { pick, engine -> pick(engine) }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+        com.spacegoose.carlauncher.notifications.NotificationHub.messages,
+    ) { pick, engine, msgs -> pick(engine, msgs) }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val dockApps: StateFlow<List<AppEntry>> = combine(settings, apps) { s, list -> resolveDock(s, list) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -209,6 +214,8 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
 
     fun callContact(context: Context, contact: QuickContact) = graph.contacts.call(context, contact.number)
 
+    fun callNumber(context: Context, number: String) = graph.contacts.call(context, number)
+
     /** Turn-by-turn from Google Maps, Waze and others, read from their navigation notification. */
     val navigation = com.spacegoose.carlauncher.notifications.NotificationHub.navigation
 
@@ -232,6 +239,33 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
         }
         android.widget.Toast.makeText(context, "No voice assistant found on this device.", android.widget.Toast.LENGTH_SHORT).show()
     }
+
+    /** A ringing call (from the phone app's notification), shown full screen with big buttons. */
+    val incomingCall = com.spacegoose.carlauncher.notifications.NotificationHub.call
+
+    /** The message whose chip was tapped, shown in the message panel; null when closed. */
+    var openMessageKey by mutableStateOf<String?>(null)
+
+    val messages = com.spacegoose.carlauncher.notifications.NotificationHub.messages
+
+    fun readMessageAloud(message: com.spacegoose.carlauncher.notifications.IncomingMessage) =
+        graph.speaker.speak(com.spacegoose.carlauncher.notifications.Messages.spoken(message))
+
+    fun replyToMessage(context: Context, key: String, text: String) {
+        val sent = com.spacegoose.carlauncher.notifications.NotificationHub.reply(context, key, text)
+        android.widget.Toast.makeText(context, if (sent) "Reply sent" else "That app didn't take the reply", android.widget.Toast.LENGTH_SHORT).show()
+        if (sent) openMessageKey = null
+    }
+
+    fun dismissMessage(key: String) {
+        graph.speaker.stop()
+        com.spacegoose.carlauncher.notifications.NotificationHub.dismissMessage(key)
+        if (openMessageKey == key) openMessageKey = null
+    }
+
+    fun answerCall() = com.spacegoose.carlauncher.notifications.NotificationHub.answerCall()
+
+    fun declineCall() = com.spacegoose.carlauncher.notifications.NotificationHub.declineCall()
 
     /** Brings an app forward by package, e.g. the navigation app behind the navigation card. */
     fun openPackage(context: Context, packageName: String) {

@@ -57,7 +57,7 @@ fun Dock(
     onRemove: (AppEntry) -> Unit,
     headsUp: List<HeadsUpItem> = emptyList(),
     modifier: Modifier = Modifier,
-    onCheckEngine: () -> Unit = {},
+    onHeadsUpTap: (HeadsUpItem) -> Unit = {},
     /** The voice assistant ("navigate home", "call Mom"); null hides the mic. */
     onVoice: (() -> Unit)? = null,
 ) {
@@ -118,7 +118,7 @@ fun Dock(
                     items(apps, key = { it.key }) { app -> DockApp(app, size, onLaunch, onRemove) }
                 }
                 if (headsUp.isNotEmpty()) {
-                    HeadsUpChips(headsUp, height = size, modifier = Modifier.weight(1f), onCheckEngine = onCheckEngine)
+                    HeadsUpChips(headsUp, height = size, modifier = Modifier.weight(1f), onTap = onHeadsUpTap)
                 }
                 DockButton(Icons.Filled.Settings, "Launcher settings", size, onOpenSettings)
             }
