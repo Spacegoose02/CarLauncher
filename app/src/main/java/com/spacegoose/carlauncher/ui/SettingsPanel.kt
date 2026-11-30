@@ -231,7 +231,7 @@ fun SettingsPanel(
                         Action("Remove Wavelength's widget", onRemoveWavelengthWidget)
                     }
                 }
-                Action("Let the media card follow other apps") { open(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) }
+                Action("Let the launcher follow other music apps and turn-by-turn directions") { open(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) }
 
                 Section("Speed")
                 Choice("Units", SpeedUnit.entries, settings.speedUnit, { it.label }) { v -> onChange { it.copy(speedUnit = v) } }

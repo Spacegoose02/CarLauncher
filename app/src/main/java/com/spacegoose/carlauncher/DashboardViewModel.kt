@@ -209,6 +209,15 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
 
     fun callContact(context: Context, contact: QuickContact) = graph.contacts.call(context, contact.number)
 
+    /** Turn-by-turn from Google Maps, Waze and others, read from their navigation notification. */
+    val navigation = com.spacegoose.carlauncher.notifications.NotificationHub.navigation
+
+    /** Brings an app forward by package, e.g. the navigation app behind the navigation card. */
+    fun openPackage(context: Context, packageName: String) {
+        val launch = context.packageManager.getLaunchIntentForPackage(packageName) ?: return
+        context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
     fun openPhoneApp(context: Context) {
         if (!graph.contacts.openPhoneApp(context)) mapStatus = "No phone app found on this device."
     }

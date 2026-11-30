@@ -78,6 +78,7 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
     val troubleCodes by vm.troubleCodes.collectAsStateWithLifecycle()
     val weather by vm.weather.collectAsStateWithLifecycle()
     val headsUp by vm.headsUp.collectAsStateWithLifecycle()
+    val navigation by vm.navigation.collectAsStateWithLifecycle()
     val sports by vm.sports.collectAsStateWithLifecycle()
     // The background glows with the album art while a song plays (see [musicAccent]).
     val musicTint = musicAccent(settings, nowPlaying, artTint)
@@ -147,7 +148,13 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
     }
 
     @Composable
-    fun Widget(type: WidgetType, modifier: Modifier) {
+    fun Widget(type: WidgetType, modifier: Modifier, hostsNavigation: Boolean = false) {
+        // While navigating, the next turn takes over one card (see navHost) rather than moving anything.
+        val nav = navigation
+        if (nav != null && hostsNavigation) {
+            NavigationCard(nav, onOpen = { vm.openPackage(context, nav.packageName) }, modifier = modifier)
+            return
+        }
         when (type) {
             WidgetType.CLOCK -> ClockCard(modifier)
             WidgetType.SPEEDOMETER -> SpeedCard(speed, speedStatus, settings.speedUnit, vm::onLocationPermissionResult, modifier)
@@ -206,6 +213,9 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
             }
             .let { if (wide) it else it.singleColumn() }
     }
+    // The card the navigation card stands in for: the first of these on the dashboard. Speed, media and the
+    // map are never taken over.
+    val navHost = remember(layout) { NavHostOrder.firstOrNull(layout::contains) }
     LaunchedEffect(layout.hasMap) { if (!layout.hasMap) vm.mapPaneBounds = null }
 
     // Background, dashboard, then the full-screen player on top.
@@ -233,7 +243,7 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
                                     row.widgets.forEach {
                                         val base = Modifier.weight(1f).fillMaxHeight()
                                         // Not the map: its on-screen position places the floating map app.
-                                        Widget(it, if (it == WidgetType.MAP) base else base.enterOnOpen(cardOrder++))
+                                        Widget(it, if (it == WidgetType.MAP) base else base.enterOnOpen(cardOrder++), hostsNavigation = it == navHost)
                                     }
                                 }
                             }
@@ -359,3 +369,5 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
  */
 fun musicAccent(settings: LauncherSettings, nowPlaying: NowPlaying?, artTint: Color?): Color? =
     artTint.takeIf { settings.musicColors && nowPlaying?.isPlaying == true }
+
+private val NavHostOrder = listOf(WidgetType.CLOCK, WidgetType.WEATHER, WidgetType.SPORTS, WidgetType.PHONE, WidgetType.CAR_DATA)
