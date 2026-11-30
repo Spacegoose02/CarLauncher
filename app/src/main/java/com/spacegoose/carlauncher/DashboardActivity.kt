@@ -26,6 +26,10 @@ import com.spacegoose.carlauncher.automation.CarStart
 import com.spacegoose.carlauncher.ui.CarSizes
 import com.spacegoose.carlauncher.ui.LocalCarSizes
 import com.spacegoose.carlauncher.ui.LocalReducedMotion
+import com.spacegoose.carlauncher.ui.LocalDisplayFont
+import com.spacegoose.carlauncher.ui.family
+import com.spacegoose.carlauncher.settings.BackgroundStyle
+import android.graphics.drawable.ColorDrawable
 import kotlinx.coroutines.launch
 
 class DashboardActivity : ComponentActivity() {
@@ -53,6 +57,7 @@ class DashboardActivity : ComponentActivity() {
                     CompositionLocalProvider(
                         LocalCarSizes provides if (driving) CarSizes.Driving else CarSizes.Normal,
                         LocalReducedMotion provides driving,
+                        LocalDisplayFont provides settings.displayFont.family,
                     ) {
                         DashboardScreen(vm, artTint)
                     }
@@ -62,7 +67,10 @@ class DashboardActivity : ComponentActivity() {
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                vm.settings.collect { applySystemBars(it.hideSystemBars) }
+                vm.settings.collect {
+                    applySystemBars(it.hideSystemBars)
+                    applyDeviceWallpaper(it.background == BackgroundStyle.DEVICE)
+                }
             }
         }
 
@@ -103,6 +111,17 @@ class DashboardActivity : ComponentActivity() {
     override fun onStop() {
         vm.onStop()
         super.onStop()
+    }
+
+    /** Show the phone's own wallpaper through a see-through window. */
+    private fun applyDeviceWallpaper(show: Boolean) {
+        if (show) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+            window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+            window.setBackgroundDrawableResource(R.color.launcher_background)
+        }
     }
 
     private fun applySystemBars(hide: Boolean) {

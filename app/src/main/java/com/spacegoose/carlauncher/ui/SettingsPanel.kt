@@ -103,6 +103,8 @@ fun SettingsPanel(
     onClearPlace: (Place) -> Unit,
     onClose: () -> Unit,
     onEditDashboard: () -> Unit = {},
+    onPickWallpaper: (android.net.Uri) -> Unit = {},
+    iconPacks: () -> List<com.spacegoose.carlauncher.apps.IconPackInfo> = { emptyList() },
 ) {
     val context = LocalContext.current
     fun open(action: String) = context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -114,6 +116,9 @@ fun SettingsPanel(
         onPauseOrDispose { }
     }
     val canComeForward = remember(resumes) { CarStart.canComeForward(context) }
+    val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) onPickWallpaper(uri)
+    }
     val bluetoothPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         resumes++
         onBluetoothPermissionResult()
@@ -287,6 +292,28 @@ fun SettingsPanel(
                 Toggle("Colours follow the music (album art tints the launcher)", settings.musicColors) { v ->
                     onChange { it.copy(musicColors = v) }
                 }
+                Choice("Big numbers font", com.spacegoose.carlauncher.settings.DisplayFont.entries, settings.displayFont, { it.label }) { v ->
+                    onChange { it.copy(displayFont = v) }
+                }
+                Hint("Used for the clock, the speed, the trip distance and the next turn.")
+                Choice("Background", com.spacegoose.carlauncher.settings.BackgroundStyle.entries, settings.background, { it.label }) { v ->
+                    if (v == com.spacegoose.carlauncher.settings.BackgroundStyle.PHOTO) {
+                        pickPhoto.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    } else {
+                        onChange { it.copy(background = v) }
+                    }
+                }
+                if (settings.background == com.spacegoose.carlauncher.settings.BackgroundStyle.PHOTO) {
+                    Action("Choose another photo") {
+                        pickPhoto.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }
+                }
+                val packs = remember(resumes) { iconPacks() }
+                val currentPack = packs.firstOrNull { it.packageName == settings.iconPack }
+                Choice("Icon pack", listOf<com.spacegoose.carlauncher.apps.IconPackInfo?>(null) + packs, currentPack, { it?.label ?: "Apps' own icons" }) { v ->
+                    onChange { it.copy(iconPack = v?.packageName ?: "") }
+                }
+                if (packs.isEmpty()) Hint("Install an icon pack from the Play Store (any pack made for Nova or ADW works) and it shows up here.")
                 Toggle("Full screen (hide status bar, navigation bar and taskbar)", settings.hideSystemBars) { v ->
                     onChange { it.copy(hideSystemBars = v) }
                 }

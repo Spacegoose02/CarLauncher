@@ -60,7 +60,7 @@ fun TripCard(trip: Trip, unit: SpeedUnit, tankLitres: Int, onReset: () -> Unit, 
                     }
                 }
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text(distanceText, fontSize = big, fontWeight = FontWeight.Light, lineHeight = big, maxLines = 1)
+                    Text(distanceText, fontSize = big, fontWeight = FontWeight.Light, fontFamily = LocalDisplayFont.current, lineHeight = big, maxLines = 1)
                     Text(
                         if (imperial) " mi" else " km",
                         fontSize = value,

@@ -96,6 +96,7 @@ fun SpeedCard(
                         fontSize = big,
                         lineHeight = big,
                         fontWeight = FontWeight.Light,
+                        fontFamily = LocalDisplayFont.current,
                         style = LocalTextStyle.current.copy(fontFeatureSettings = TabularFigures),
                         color = if (hasFix) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,

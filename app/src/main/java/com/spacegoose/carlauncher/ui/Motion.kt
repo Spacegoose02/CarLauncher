@@ -68,6 +68,7 @@ fun RollingText(
                         fontSize = fontSize,
                         lineHeight = fontSize,
                         fontWeight = fontWeight,
+                        fontFamily = LocalDisplayFont.current,
                         color = resolved,
                         style = LocalTextStyle.current.copy(fontFeatureSettings = TabularFigures),
                         maxLines = 1,

@@ -110,6 +110,10 @@ data class LauncherSettings(
     val fuelTankLitres: Int = 0,
     /** A big clock and the album art when parked and the screen hasn't been touched for a minute. */
     val ambientWhenParked: Boolean = true,
+    val displayFont: DisplayFont = DisplayFont.STANDARD,
+    val background: BackgroundStyle = BackgroundStyle.PLAIN,
+    /** An installed icon pack (ADW/Nova format), by package name; empty for the apps' own icons. */
+    val iconPack: String = "",
 ) {
     companion object {
         const val NO_WIDGET = -1
@@ -119,4 +123,21 @@ data class LauncherSettings(
         /** Virginia Tech football, Stat Scraps' own default team. */
         val DEFAULT_SPORTS_TEAMS = listOf("cfb:259")
     }
+}
+
+/** The typeface for the big numbers: the clock, speed, trip distance and the next turn. */
+enum class DisplayFont(val label: String) {
+    STANDARD("Standard"),
+    ORBITRON("Orbitron (futuristic)"),
+    EXO("Exo 2 (sporty)"),
+    RAJDHANI("Rajdhani (narrow, technical)"),
+}
+
+/** What sits behind the cards. */
+enum class BackgroundStyle(val label: String) {
+    PLAIN("Plain"),
+    AURORA("Aurora (slowly moving, in your accent colour)"),
+    SUNSET("Sunset (slowly moving)"),
+    PHOTO("Your photo"),
+    DEVICE("Device wallpaper"),
 }

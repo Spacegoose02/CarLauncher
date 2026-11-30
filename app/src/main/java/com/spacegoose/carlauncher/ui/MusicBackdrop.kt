@@ -33,7 +33,7 @@ private const val FadeMs = 900
  * slowly, and are dimmer on a dark theme so the screen never dazzles at night.
  */
 @Composable
-fun MusicBackdrop(tint: Color?, art: Bitmap?, modifier: Modifier = Modifier) {
+fun MusicBackdrop(tint: Color?, art: Bitmap?, modifier: Modifier = Modifier, opaque: Boolean = true) {
     val background = MaterialTheme.colorScheme.background
     val darkTheme = background.luminance() < 0.2f
     val strength by animateFloatAsState(if (tint != null) 1f else 0f, tween(FadeMs), label = "glow strength")
@@ -43,7 +43,8 @@ fun MusicBackdrop(tint: Color?, art: Bitmap?, modifier: Modifier = Modifier) {
     Box(
         modifier
             .fillMaxSize()
-            .background(background)
+            // See-through over a wallpaper, which then draws its own background.
+            .then(if (opaque) Modifier.background(background) else Modifier)
             .drawBehind {
                 if (strength <= 0f) return@drawBehind
                 val a = glowAlpha * strength
