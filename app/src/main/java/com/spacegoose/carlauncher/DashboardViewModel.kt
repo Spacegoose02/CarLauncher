@@ -154,6 +154,12 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
     private val packageReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             viewModelScope.launch { graph.apps.refresh() }
+        }
+    }
+
+    init {
+        viewModelScope.launch { settings.collect { graph.media.preference = it.mediaSource } }
+        viewModelScope.launch { graph.apps.refresh() }
         // Each GPS fix moves the trip on, using the car's own speed when an OBD-II adapter gives one.
         viewModelScope.launch {
             speed.collect { s ->
@@ -161,12 +167,6 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
                 graph.trips.feed(obd.speedKmh?.let { it / 3.6f } ?: s?.metersPerSecond, obd.fuelPercent)
             }
         }
-        }
-    }
-
-    init {
-        viewModelScope.launch { settings.collect { graph.media.preference = it.mediaSource } }
-        viewModelScope.launch { graph.apps.refresh() }
         viewModelScope.launch {
             settings.map { it.obdAdapterAddress }.distinctUntilChanged().collect { address ->
                 if (started) graph.obd.start(address)
