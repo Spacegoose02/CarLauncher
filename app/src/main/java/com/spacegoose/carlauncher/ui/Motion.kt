@@ -32,6 +32,9 @@ import kotlinx.coroutines.delay
  */
 val LocalReducedMotion = staticCompositionLocalOf { false }
 
+/** Light effects: no blur, still backgrounds. For slower head units (see EffectsLevel), and in safe mode. */
+val LocalLightEffects = staticCompositionLocalOf { false }
+
 /** Tabular figures keep every digit the same width, so numbers don't jiggle as they change. */
 const val TabularFigures = "tnum"
 

@@ -31,6 +31,7 @@ import com.spacegoose.carlauncher.ui.family
 import com.spacegoose.carlauncher.settings.BackgroundStyle
 import android.graphics.drawable.ColorDrawable
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.Composable
 
 class DashboardActivity : ComponentActivity() {
     private val vm: DashboardViewModel by viewModels()
@@ -44,25 +45,9 @@ class DashboardActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this) { vm.onBack() }
 
         setContent {
-            val settings by vm.settings.collectAsStateWithLifecycle()
-            val serverConfig by vm.serverConfig.collectAsStateWithLifecycle()
-            val night by vm.isNight.collectAsStateWithLifecycle()
-            val driving by vm.drivingMode.collectAsStateWithLifecycle()
-            val nowPlaying by vm.nowPlaying.collectAsStateWithLifecycle()
-            val serverTheme = settings.themeId.takeIf { it.isNotEmpty() }?.let(serverConfig::theme)
-            // Worked out once here: it tints the whole launcher and the media card.
-            val artTint = rememberArtTint(nowPlaying?.art)
-            CarLauncherTheme(settings, serverTheme, night) {
-                MusicAccentTheme(musicAccent(settings, nowPlaying, artTint)) {
-                    CompositionLocalProvider(
-                        LocalCarSizes provides if (driving) CarSizes.Driving else CarSizes.Normal,
-                        LocalReducedMotion provides driving,
-                        LocalDisplayFont provides settings.displayFont.family,
-                    ) {
-                        DashboardScreen(vm, artTint)
-                    }
-                }
-            }
+            // Until the saved settings are in, show only the plain window background.
+            val loaded by vm.settingsLoaded.collectAsStateWithLifecycle()
+            if (loaded) Dashboard()
         }
 
         lifecycleScope.launch {
@@ -79,6 +64,30 @@ class DashboardActivity : ComponentActivity() {
             val carStart = intent.getBooleanExtra(CarStart.EXTRA_CAR_START, false) ||
                 SystemClock.elapsedRealtime() < JUST_BOOTED_MS
             vm.runStartActions(this, carStart)
+        }
+    }
+
+    @Composable
+    private fun Dashboard() {
+        val settings by vm.settings.collectAsStateWithLifecycle()
+        val serverConfig by vm.serverConfig.collectAsStateWithLifecycle()
+        val night by vm.isNight.collectAsStateWithLifecycle()
+        val driving by vm.drivingMode.collectAsStateWithLifecycle()
+        val nowPlaying by vm.nowPlaying.collectAsStateWithLifecycle()
+        val serverTheme = settings.themeId.takeIf { it.isNotEmpty() }?.let(serverConfig::theme)
+        // Worked out once here: it tints the whole launcher and the media card.
+        val artTint = rememberArtTint(nowPlaying?.art)
+        CarLauncherTheme(settings, serverTheme, night) {
+            MusicAccentTheme(musicAccent(settings, nowPlaying, artTint)) {
+                CompositionLocalProvider(
+                    LocalCarSizes provides if (driving) CarSizes.Driving else CarSizes.Normal,
+                    LocalReducedMotion provides driving,
+                    com.spacegoose.carlauncher.ui.LocalLightEffects provides vm.lightEffects(settings),
+                    LocalDisplayFont provides settings.displayFont.family,
+                ) {
+                    DashboardScreen(vm, artTint)
+                }
+            }
         }
     }
 

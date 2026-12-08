@@ -101,6 +101,8 @@ fun OpenMapPane(
     onOpenMap: () -> Unit,
     modifier: Modifier = Modifier,
     speedUnit: SpeedUnit = SpeedUnit.MPH,
+    /** Where the car was left, shown as a P once the map isn't right there (e.g. the tablet came out of the car). */
+    parked: GeoPoint? = null,
 ) {
     val context = LocalContext.current
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -146,6 +148,25 @@ fun OpenMapPane(
             setVisible(false)
             mapView.overlays.add(this)
         }
+    }
+    val parkedMarker = remember {
+        Marker(mapView).apply {
+            icon = ContextCompat.getDrawable(context, R.drawable.ic_parked_marker)
+            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+            setOnMarkerClickListener { _, _ -> true }
+            setVisible(false)
+            mapView.overlays.add(mapView.overlays.indexOf(marker), this)
+        }
+    }
+    LaunchedEffect(parked, position) {
+        val spot = parked
+        val here = position
+        val away = spot != null && (here == null || FloatArray(1).also {
+            android.location.Location.distanceBetween(spot.lat, spot.lon, here.lat, here.lon, it)
+        }[0] > PARKED_SHOW_METERS)
+        if (spot != null) parkedMarker.position = OsmPoint(spot.lat, spot.lon)
+        parkedMarker.setVisible(away)
+        mapView.invalidate()
     }
     // Camera icons, drawn under the car.
     val cameraLayer = remember { FolderOverlay().also { mapView.overlays.add(mapView.overlays.indexOf(marker), it) } }
@@ -389,3 +410,6 @@ private fun CameraBanner(alert: CameraAlert, unit: SpeedUnit, modifier: Modifier
         Text(text, color = Color.Black, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
     }
 }
+
+/** The parked P shows once the car (or tablet) is this far from it. */
+private const val PARKED_SHOW_METERS = 60f

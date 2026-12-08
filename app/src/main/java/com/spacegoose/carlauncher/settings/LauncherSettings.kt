@@ -83,6 +83,8 @@ data class LauncherSettings(
     val themeId: String = "",
     /** The self-hosted config server (layouts and themes), e.g. "http://192.168.1.20:8080"; empty when none. */
     val configServerUrl: String = "",
+    /** The config server's admin token, needed for settings backups and the parked car when the server has one. */
+    val configServerKey: String = "",
     val hideSystemBars: Boolean = true,
     val mediaSource: MediaSourcePreference = MediaSourcePreference.WAVELENGTH_FIRST,
     /** The hosted Wavelength "Now playing" widget, or -1 when none is added. */
@@ -114,6 +116,12 @@ data class LauncherSettings(
     val background: BackgroundStyle = BackgroundStyle.PLAIN,
     /** An installed icon pack (ADW/Nova format), by package name; empty for the apps' own icons. */
     val iconPack: String = "",
+    /** Keep GPS, the trip computer and OBD-II running while another app covers the dashboard. */
+    val backgroundTracking: Boolean = true,
+    /** Blur, glow and moving backgrounds: full, light (still and cheaper to draw), or picked for the device. */
+    val effects: EffectsLevel = EffectsLevel.AUTO,
+    /** Remember where the car was left and show it on the map. */
+    val rememberParking: Boolean = true,
 ) {
     companion object {
         const val NO_WIDGET = -1
@@ -140,4 +148,11 @@ enum class BackgroundStyle(val label: String) {
     SUNSET("Sunset (slowly moving)"),
     PHOTO("Your photo"),
     DEVICE("Device wallpaper"),
+}
+
+/** How much drawing the eye candy may cost. Older head units get the light version on Automatic. */
+enum class EffectsLevel(val label: String) {
+    AUTO("Automatic"),
+    FULL("Full"),
+    LIGHT("Light (for slower head units)"),
 }

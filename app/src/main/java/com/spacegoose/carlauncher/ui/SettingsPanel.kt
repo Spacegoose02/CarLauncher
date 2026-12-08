@@ -105,6 +105,19 @@ fun SettingsPanel(
     onEditDashboard: () -> Unit = {},
     onPickWallpaper: (android.net.Uri) -> Unit = {},
     iconPacks: () -> List<com.spacegoose.carlauncher.apps.IconPackInfo> = { emptyList() },
+    parkedSpot: com.spacegoose.carlauncher.vehicle.ParkedSpot? = null,
+    onOpenParked: () -> Unit = {},
+    onForgetParking: () -> Unit = {},
+    deviceIsSlow: Boolean = false,
+    crashReport: String? = null,
+    safeMode: Boolean = false,
+    onExitSafeMode: () -> Unit = {},
+    onClearCrash: () -> Unit = {},
+    backupDeviceName: String = "",
+    backupStatus: String? = null,
+    onBackup: () -> Unit = {},
+    onListBackups: suspend () -> Result<List<com.spacegoose.carlauncher.config.BackupInfo>> = { Result.success(emptyList()) },
+    onRestoreBackup: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     fun open(action: String) = context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -201,6 +214,15 @@ fun SettingsPanel(
                     onChange { it.copy(ambientWhenParked = v) }
                 }
                 Hint("When the car is stopped and the screen hasn't been touched for a minute, show a big clock, the song and the weather. Touch to come back.")
+                Toggle("Keep tracking while the map is full screen", settings.backgroundTracking) { v ->
+                    onChange { it.copy(backgroundTracking = v) }
+                }
+                Hint("Speed, the trip computer and car data keep running behind other apps, then stop by themselves after 10 minutes parked.")
+                Toggle("Remember where I parked", settings.rememberParking) { v ->
+                    onChange { it.copy(rememberParking = v) }
+                    if (!v) onForgetParking()
+                }
+                if (settings.rememberParking) ParkingRow(parkedSpot, onOpenParked, onForgetParking)
                 if (settings.launchOnCarStart && !canComeForward) {
                     Hint(
                         "If your head unit sleeps instead of switching off, Android only lets the launcher come " +
@@ -314,15 +336,40 @@ fun SettingsPanel(
                     onChange { it.copy(iconPack = v?.packageName ?: "") }
                 }
                 if (packs.isEmpty()) Hint("Install an icon pack from the Play Store (any pack made for Nova or ADW works) and it shows up here.")
+                Choice(
+                    "Effects",
+                    com.spacegoose.carlauncher.settings.EffectsLevel.entries,
+                    settings.effects,
+                    { level ->
+                        if (level == com.spacegoose.carlauncher.settings.EffectsLevel.AUTO) {
+                            "Automatic (${if (deviceIsSlow) "light" else "full"} on this device)"
+                        } else level.label
+                    },
+                ) { v -> onChange { it.copy(effects = v) } }
+                Hint("Light keeps moving backgrounds still and skips the blurred album art, for smoother cards on slower head units.")
                 Toggle("Full screen (hide status bar, navigation bar and taskbar)", settings.hideSystemBars) { v ->
                     onChange { it.copy(hideSystemBars = v) }
                 }
 
                 Section("Config server")
                 ConfigServer(settings.configServerUrl, configStatus, configSyncing, onSetConfigServer, onSyncConfig)
+                if (settings.configServerUrl.isNotBlank()) {
+                    ServerKey(settings.configServerKey) { key -> onChange { it.copy(configServerKey = key) } }
+                }
+                Text("Settings backup", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
+                BackupSection(
+                    serverSet = settings.configServerUrl.isNotBlank(),
+                    deviceName = backupDeviceName,
+                    status = backupStatus,
+                    onBackup = onBackup,
+                    onList = onListBackups,
+                    onRestore = onRestoreBackup,
+                )
 
                 Section("Launcher")
                 Action("Choose default home app") { open(Settings.ACTION_HOME_SETTINGS) }
+                Text("Crashes", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
+                CrashSection(crashReport, safeMode, onExitSafeMode, onClearCrash)
                 Spacer(Modifier.height(32.dp))
             }
         }
@@ -362,6 +409,31 @@ private fun ConfigServer(
         }
     }
     status?.let { Hint(it) }
+}
+
+/** The config server's admin token, for backups and the parked car on a server that has one. */
+@Composable
+private fun ServerKey(saved: String, onSave: (String) -> Unit) {
+    var text by remember(saved) { mutableStateOf(saved) }
+    val focus = LocalFocusManager.current
+    OutlinedTextField(
+        value = text,
+        onValueChange = { text = it },
+        label = { Text("Admin token (only if the server has one)") },
+        singleLine = true,
+        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = {
+            focus.clearFocus()
+            onSave(text.trim())
+        }),
+        textStyle = MaterialTheme.typography.bodyLarge,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+    )
+    if (text.trim() != saved) Action("Save token") {
+        focus.clearFocus()
+        onSave(text.trim())
+    }
 }
 
 /** "Home: set" with buttons to save where the car is now, or forget it. */

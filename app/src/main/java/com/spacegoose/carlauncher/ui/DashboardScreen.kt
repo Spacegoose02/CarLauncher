@@ -99,6 +99,8 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
     val sports by vm.sports.collectAsStateWithLifecycle()
     val trip by vm.trip.collectAsStateWithLifecycle()
     val wallpaperPhoto by vm.wallpaperPhoto.collectAsStateWithLifecycle()
+    val parkedSpot by vm.parkedSpot.collectAsStateWithLifecycle()
+    val backupStatus by vm.backupStatus.collectAsStateWithLifecycle()
     val moving by vm.moving.collectAsStateWithLifecycle()
     // The background glows with the album art while a song plays (see [musicAccent]).
     val musicTint = musicAccent(settings, nowPlaying, artTint)
@@ -140,7 +142,8 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
                 r.right.toInt() + origin[0], r.bottom.toInt() + origin[1],
             )
         }
-        when (settings.mapPaneContent) {
+        // Safe mode keeps the map out of the launcher's own process: just the button that opens the map app.
+        when (if (vm.safeMode) MapPaneContent.BUTTON else settings.mapPaneContent) {
             MapPaneContent.OPEN_MAP -> OpenMapPane(
                 position = position,
                 locationAllowed = speedStatus != SourceStatus.NEEDS_PERMISSION,
@@ -148,6 +151,7 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
                 onOpenMap = openMap,
                 modifier = paneModifier,
                 speedUnit = settings.speedUnit,
+                parked = if (settings.rememberParking) parkedSpot?.point else null,
             )
             MapPaneContent.LIVE_MAP -> LiveMapPane(
                 position = position,
@@ -222,10 +226,11 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
         }
     }
 
-    val widgetBound = remember(settings.wavelengthWidgetId) {
-        vm.graph.wavelengthWidget.isBound(settings.wavelengthWidgetId)
+    val safeMode = vm.safeMode
+    val widgetBound = remember(settings.wavelengthWidgetId, safeMode) {
+        !safeMode && vm.graph.wavelengthWidget.isBound(settings.wavelengthWidgetId)
     }
-    val obdSetUp = settings.obdAdapterAddress.isNotBlank()
+    val obdSetUp = settings.obdAdapterAddress.isNotBlank() && !safeMode
     // Modules that can't show: the Wavelength widget until it's added, car data until an OBD-II adapter is
     // picked, and the map when the launcher is only half the screen (Waze has the other half).
     val hidden: (WidgetType) -> Boolean = {
@@ -233,8 +238,9 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
             (it == WidgetType.CAR_DATA && !obdSetUp)
     }
     // The chosen layout: the one edited on screen, one from the config server, or a built-in.
-    val chosen = remember(settings.layoutId, settings.customLayoutJson, serverConfig) {
-        DashboardLayout.resolve(settings.layoutId, serverConfig.layouts, DashboardLayout.parseCustom(settings.customLayoutJson))
+    val chosen = remember(settings.layoutId, settings.customLayoutJson, serverConfig, safeMode) {
+        if (safeMode) DashboardLayout.resolve(DashboardLayout.DEFAULT_ID, emptyList())
+        else DashboardLayout.resolve(settings.layoutId, serverConfig.layouts, DashboardLayout.parseCustom(settings.customLayoutJson))
     }
     val layout = remember(chosen, widgetBound, wide, obdSetUp) {
         chosen.without(hidden).let { if (wide) it else it.singleColumn() }
@@ -322,6 +328,7 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
         ) {
             // Cards ease in one after another when the launcher opens, left to right, top to bottom.
             Column(Modifier.fillMaxSize().padding(gap), verticalArrangement = Arrangement.spacedBy(gap)) {
+                if (safeMode) SafeModeBanner(onSettings = { vm.settingsOpen = true }, onExit = vm::exitSafeMode)
                 Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                     // The map's column stays put; the card columns either side of it swipe between pages.
                     segments.forEach { seg ->
@@ -434,6 +441,19 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
                     onEditDashboard = { vm.startEditing(context, chosen, wide) },
                     onPickWallpaper = { vm.setWallpaperPhoto(context, it) },
                     iconPacks = { vm.iconPacks(context) },
+                    parkedSpot = parkedSpot,
+                    onOpenParked = { vm.openParkedSpot(context) },
+                    onForgetParking = vm::forgetParking,
+                    deviceIsSlow = vm.deviceIsSlow,
+                    crashReport = vm.lastCrash,
+                    safeMode = vm.safeMode,
+                    onExitSafeMode = vm::exitSafeMode,
+                    onClearCrash = vm::clearCrashLog,
+                    backupDeviceName = vm.backupDeviceName,
+                    backupStatus = backupStatus,
+                    onBackup = vm::backupNow,
+                    onListBackups = vm::listBackups,
+                    onRestoreBackup = vm::restoreBackup,
                 )
             }
         }

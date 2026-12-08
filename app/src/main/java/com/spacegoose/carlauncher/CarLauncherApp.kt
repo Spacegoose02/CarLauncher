@@ -23,6 +23,8 @@ class CarLauncherApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // First, so a crash anywhere after this is logged and the dashboard comes back.
+        com.spacegoose.carlauncher.system.CrashGuard.install(this)
         graph = AppGraph(this)
         CarStart.register(this)
     }
@@ -54,4 +56,10 @@ class AppGraph(context: Context) {
     val trips = com.spacegoose.carlauncher.vehicle.TripRepository(context)
     /** The photo picked as the background. */
     val wallpaper = com.spacegoose.carlauncher.system.WallpaperStore(context)
+    /** Where the car was left. */
+    val parking = com.spacegoose.carlauncher.vehicle.ParkingRepository(context)
+    /** Keeps GPS, the trip and OBD-II going while the map covers the dashboard. */
+    val drive = com.spacegoose.carlauncher.vehicle.DriveTracker(context, vehicle, obd, trips, parking)
+    /** Settings backups and the parked car on the config server. */
+    val carSync = com.spacegoose.carlauncher.config.CarSync(context, settings, parking)
 }

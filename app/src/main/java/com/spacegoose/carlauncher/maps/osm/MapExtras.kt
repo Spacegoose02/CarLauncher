@@ -10,6 +10,8 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStore
 import com.spacegoose.carlauncher.vehicle.GeoPoint
 import kotlinx.coroutines.CoroutineScope
@@ -45,7 +47,11 @@ data class MapExtrasSettings(
     val tomTomKey: String = "",
 )
 
-private val Context.mapExtrasStore by preferencesDataStore(name = "map_extras")
+private val Context.mapExtrasStore by preferencesDataStore(
+    name = "map_extras",
+    // A damaged settings file (power cut mid-write) starts fresh instead of crashing the launcher on every start.
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+)
 
 class MapExtrasSettingsRepository(context: Context) {
     private val store = context.applicationContext.mapExtrasStore

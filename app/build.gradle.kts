@@ -22,8 +22,12 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // Shrunk and optimised: a smaller APK that starts faster when the car comes on.
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Signed with the debug key so the release APK from CI installs by sideloading like the debug one.
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
     compileOptions {
@@ -66,6 +70,10 @@ dependencies {
     implementation("org.osmdroid:osmdroid-mapsforge:6.1.20")
     // Lets the launcher ask for a freeform window (ActivityOptions.setLaunchWindowingMode is a hidden API)
     implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.1")
+
+    // Installs the startup profiles that Compose and AndroidX ship, so a sideloaded APK starts fast from the
+    // first launch instead of after the system has watched it run for a few days.
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
 
     testImplementation("junit:junit:4.13.2")
 }
