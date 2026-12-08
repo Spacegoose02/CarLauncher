@@ -1,6 +1,7 @@
 package com.spacegoose.carlauncher.ui
 
 import android.annotation.SuppressLint
+import android.content.pm.ApplicationInfo
 import android.content.Intent
 import android.location.Location
 import android.net.Uri
@@ -31,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -40,9 +42,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.webkit.UserAgentMetadata
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
@@ -111,7 +116,8 @@ private fun configure(web: WebView, onDiagnostic: (String) -> Unit) {
     // The Live Map draws with WebGL. Give the WebView its own hardware layer so its GPU output is composited
     // in place (it rendered blank, with a stray translucent rectangle elsewhere on screen, without it).
     web.setLayerType(View.LAYER_TYPE_HARDWARE, null)
-    WebView.setWebContentsDebuggingEnabled(true)
+    // Inspecting the page from a computer is for debug builds only.
+    WebView.setWebContentsDebuggingEnabled((web.context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0)
     with(web.settings) {
         javaScriptEnabled = true
         domStorageEnabled = true
@@ -211,6 +217,25 @@ fun LiveMapPane(
     }
 
     var diagnostic by remember { mutableStateOf<String?>(null) }
+
+    // Stop the map's scripts and WebGL drawing while the dashboard is hidden (it kept running behind a
+    // full-screen app). Started/stopped rather than resumed/paused: in split-screen the dashboard is paused
+    // whenever Waze has focus, and the map should keep moving then.
+    var webView by remember { mutableStateOf<WebView?>(null) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, webView) {
+        val web = webView ?: return@DisposableEffect onDispose {}
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) web.onPause()
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> web.onResume()
+                Lifecycle.Event.ON_STOP -> web.onPause()
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     // No clip here: clipping the WebView's layer can stop WebGL content from showing.
     Box(modifier.background(MaterialTheme.colorScheme.surface)) {
         Box(Modifier.fillMaxSize()) {
@@ -249,6 +274,7 @@ fun LiveMapPane(
                             }
                             tag = source.name + url
                             loadLiveMap(url, source)
+                            webView = this
                         }
                     },
                     update = { view ->
@@ -257,7 +283,10 @@ fun LiveMapPane(
                             view.loadLiveMap(url, source)
                         }
                     },
-                    onRelease = { it.destroy() },
+                    onRelease = {
+                        if (webView === it) webView = null
+                        it.destroy()
+                    },
                     modifier = Modifier.fillMaxSize(),
                 )
             }

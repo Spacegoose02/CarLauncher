@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import android.os.SystemClock
 import com.spacegoose.carlauncher.daynight.SunPosition
 import com.spacegoose.carlauncher.phone.QuickContact
@@ -55,8 +56,18 @@ import com.spacegoose.carlauncher.vehicle.obd.TroubleCodeReport
 class DashboardViewModel(app: Application) : AndroidViewModel(app) {
     val graph: AppGraph = (app as CarLauncherApp).graph
 
+    private val _settingsLoaded = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+    /**
+     * False until the saved settings have been read. The dashboard waits for it, so a cold start (the car
+     * starting) doesn't flash the default layout and colours before switching to the chosen ones.
+     */
+    val settingsLoaded: StateFlow<Boolean> = _settingsLoaded
+
     val settings: StateFlow<LauncherSettings> =
-        graph.settings.settings.stateIn(viewModelScope, SharingStarted.Eagerly, LauncherSettings())
+        graph.settings.settings
+            .onEach { _settingsLoaded.value = true }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, LauncherSettings())
 
     val apps: StateFlow<List<AppEntry>> = graph.apps.apps
     val nowPlaying = graph.media.nowPlaying
@@ -177,6 +188,11 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     init {
+        // Never hold the dashboard back for long, even if the settings file is slow to read.
+        viewModelScope.launch {
+            delay(SETTINGS_WAIT_MS)
+            _settingsLoaded.value = true
+        }
         viewModelScope.launch { settings.collect { graph.media.preference = it.mediaSource } }
         // App icons, from the chosen icon pack when there is one; changing the pack redraws them.
         viewModelScope.launch {
@@ -696,6 +712,7 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
         const val AUTO_LAUNCH_DELAY_MS = 1200L
         const val START_ACTIONS_GAP_MS = 60_000L
         const val MUSIC_WAIT_MS = 15_000L
+        const val SETTINGS_WAIT_MS = 1500L
     }
 
     private fun minuteTicker() = flow {

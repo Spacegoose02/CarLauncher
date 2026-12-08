@@ -8,14 +8,22 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStore
 import com.spacegoose.carlauncher.maps.MapApp
 import com.spacegoose.carlauncher.maps.MapLaunchMode
 import com.spacegoose.carlauncher.vehicle.SpeedUnit
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import java.io.IOException
 
-private val Context.launcherDataStore by preferencesDataStore(name = "launcher_settings")
+private val Context.launcherDataStore by preferencesDataStore(
+    name = "launcher_settings",
+    // A damaged settings file (power cut mid-write) starts fresh instead of crashing the launcher on every start.
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+)
 
 /**
  * Settings live in one DataStore so a later "profile sync" feature can export/import them as a unit.
@@ -23,7 +31,10 @@ private val Context.launcherDataStore by preferencesDataStore(name = "launcher_s
 class SettingsRepository(context: Context) {
     private val store = context.applicationContext.launcherDataStore
 
-    val settings: Flow<LauncherSettings> = store.data.map(::read)
+    val settings: Flow<LauncherSettings> = store.data
+        // A file that can't be read at all: carry on with the defaults rather than crash.
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map(::read)
 
     suspend fun update(transform: (LauncherSettings) -> LauncherSettings) {
         store.edit { prefs -> write(prefs, transform(read(prefs))) }
