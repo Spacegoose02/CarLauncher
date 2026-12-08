@@ -194,3 +194,34 @@ test('import needs the admin token and rejects junk codes', async () => {
   const junk = await fetch(`${base}/api/import`, { method: 'POST', body: 'CL1.notreal', headers: auth });
   assert.strictEqual(junk.status, 400);
 });
+
+test('a settings backup round-trips, is listed, and needs the token', async () => {
+  const body = JSON.stringify({ format: 'carlauncher-settings', device: 'Atoto S8', settings: { theme: { t: 's', v: 'DARK' } } });
+  assert.strictEqual((await fetch(`${base}/api/backups/atoto-s8`, { method: 'PUT', body, headers: { 'Content-Type': 'application/json' } })).status, 401);
+  assert.strictEqual((await fetch(`${base}/api/backups`)).status, 401);
+  const put = await fetch(`${base}/api/backups/atoto-s8`, { method: 'PUT', body, headers: auth });
+  assert.strictEqual(put.status, 201);
+  const list = await (await fetch(`${base}/api/backups`, { headers: auth })).json();
+  assert.deepStrictEqual(list.map((x) => [x.id, x.device, x.keys]), [['atoto-s8', 'Atoto S8', 1]]);
+  const got = await (await fetch(`${base}/api/backups/atoto-s8`, { headers: auth })).json();
+  assert.deepStrictEqual(got.settings, { theme: { t: 's', v: 'DARK' } });
+  // Backups don't count as a layout or theme change.
+  const cfg = await (await fetch(`${base}/api/config`)).json();
+  assert.ok(!('backups' in cfg));
+  assert.strictEqual((await fetch(`${base}/api/backups/atoto-s8`, { method: 'DELETE', headers: auth })).status, 204);
+});
+
+test('bad backups are refused', async () => {
+  const res = await fetch(`${base}/api/backups/x`, { method: 'PUT', body: JSON.stringify({ settings: [] }), headers: auth });
+  assert.strictEqual(res.status, 400);
+});
+
+test('the parked car is saved and read back', async () => {
+  assert.strictEqual((await fetch(`${base}/api/parking`, { headers: auth })).status, 404);
+  const put = await fetch(`${base}/api/parking`, { method: 'PUT', body: JSON.stringify({ lat: 37.23, lon: -80.42, at: 1765000000000, device: 'Atoto S8' }), headers: auth });
+  assert.strictEqual(put.status, 200);
+  const got = await (await fetch(`${base}/api/parking`, { headers: auth })).json();
+  assert.deepStrictEqual(got, { lat: 37.23, lon: -80.42, at: new Date(1765000000000).toISOString(), device: 'Atoto S8' });
+  const bad = await fetch(`${base}/api/parking`, { method: 'PUT', body: JSON.stringify({ lat: 200, lon: 0 }), headers: auth });
+  assert.strictEqual(bad.status, 400);
+});

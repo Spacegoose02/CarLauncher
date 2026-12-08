@@ -202,18 +202,19 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         viewModelScope.launch { wallpaperPhoto.value = withContext(Dispatchers.IO) { graph.wallpaper.load() } }
-        // Each GPS fix moves the trip on, using the car's own speed when an OBD-II adapter gives one.
+        // The trip is fed by graph.drive, which keeps going while the map covers the dashboard.
         viewModelScope.launch {
-            speed.collect { s ->
-                val obd = obdReading.value
-                graph.trips.feed(obd.speedKmh?.let { it / 3.6f } ?: s?.metersPerSecond, obd.fuelPercent)
+            settings.map { it.obdAdapterAddress }.distinctUntilChanged().collect {
+                if (started) graph.drive.obdAddressChanged(obdAddress())
             }
         }
         viewModelScope.launch {
-            settings.map { it.obdAdapterAddress }.distinctUntilChanged().collect { address ->
-                if (started) graph.obd.start(address)
+            settings.map { it.backgroundTracking }.distinctUntilChanged().collect { on ->
+                if (!on) graph.drive.backgroundTurnedOff()
+                else if (started) graph.drive.dashboardStarted(obdAddress(), background = true)
             }
         }
+        viewModelScope.launch { settings.collect { graph.drive.rememberParking = it.rememberParking } }
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED)
             addAction(Intent.ACTION_PACKAGE_REMOVED)
@@ -250,30 +251,29 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
         started = true
         restartConfigWatch()
         graph.media.start()
-        graph.vehicle.start()
-        graph.wavelengthWidget.startListening()
+        if (!safeMode) graph.wavelengthWidget.startListening()
         startIntegrations()
         graph.contacts.start()
-        graph.obd.start(settings.value.obdAdapterAddress)
+        // GPS and the OBD-II adapter, kept running in the background while the map is full screen if allowed.
+        graph.drive.dashboardStarted(obdAddress(), settings.value.backgroundTracking)
     }
 
     fun onStop() {
         started = false
         restartConfigWatch()
         graph.media.stop()
-        graph.vehicle.stop()
         graph.wavelengthWidget.stopListening()
         integrationJobs.forEach { it.cancel() }
         integrationJobs = emptyList()
         graph.contacts.stop()
-        graph.obd.stop()
+        graph.drive.dashboardStopped()
     }
 
     fun onContactsPermissionResult() = graph.contacts.start()
 
     fun onBluetoothPermissionResult() {
         graph.obd.stop()
-        if (started) graph.obd.start(settings.value.obdAdapterAddress)
+        if (started) graph.obd.start(obdAddress())
     }
 
     fun callContact(context: Context, contact: QuickContact) = graph.contacts.call(context, contact.number)
@@ -522,6 +522,67 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
     fun onLocationPermissionResult() {
         graph.vehicle.stop()
         graph.vehicle.start()
+        // Now that location is allowed, background tracking can start too.
+        if (started) graph.drive.dashboardStarted(obdAddress(), settings.value.backgroundTracking)
+    }
+
+    /** Where the car was left, for the map pin and settings. */
+    val parkedSpot = graph.parking.spot
+
+    fun forgetParking() = graph.parking.clear()
+
+    /** Opens the parked spot in the device's map app. */
+    fun openParkedSpot(context: Context) {
+        val spot = parkedSpot.value ?: return
+        val uri = android.net.Uri.parse("geo:${spot.lat},${spot.lon}?q=${spot.lat},${spot.lon}(Parked car)")
+        openFirst(context, listOf(Intent(Intent.ACTION_VIEW, uri)))
+    }
+
+    // Safety net: safe mode after repeated crashes, and the last crash's report.
+
+    /** Started in safe mode: built-in layout, map as a button, no OBD-II or hosted widget, light effects. */
+    var safeMode by mutableStateOf(com.spacegoose.carlauncher.system.CrashGuard.safeMode)
+        private set
+
+    var lastCrash by mutableStateOf(com.spacegoose.carlauncher.system.CrashGuard.lastCrash(app))
+        private set
+
+    fun exitSafeMode() {
+        com.spacegoose.carlauncher.system.CrashGuard.exitSafeMode(getApplication())
+        safeMode = false
+        if (started) graph.drive.obdAddressChanged(settings.value.obdAdapterAddress)
+    }
+
+    fun clearCrashLog() {
+        com.spacegoose.carlauncher.system.CrashGuard.clearLog(getApplication())
+        lastCrash = null
+    }
+
+    /** The adapter to use: none in safe mode, in case it's what keeps crashing. */
+    private fun obdAddress(s: LauncherSettings = settings.value) = if (safeMode) "" else s.obdAdapterAddress
+
+    /** Light effects: picked by the setting, by the device on Automatic, and always in safe mode. */
+    fun lightEffects(s: LauncherSettings): Boolean = safeMode || when (s.effects) {
+        com.spacegoose.carlauncher.settings.EffectsLevel.FULL -> false
+        com.spacegoose.carlauncher.settings.EffectsLevel.LIGHT -> true
+        com.spacegoose.carlauncher.settings.EffectsLevel.AUTO -> com.spacegoose.carlauncher.system.DeviceClass.isSlow(getApplication())
+    }
+
+    val deviceIsSlow: Boolean get() = com.spacegoose.carlauncher.system.DeviceClass.isSlow(getApplication())
+
+    // Settings backups on the config server.
+
+    val backupStatus = graph.carSync.status
+    val backupDeviceName = graph.carSync.deviceName
+
+    fun backupNow() {
+        viewModelScope.launch { graph.carSync.backup() }
+    }
+
+    suspend fun listBackups() = graph.carSync.list()
+
+    fun restoreBackup(id: String) {
+        viewModelScope.launch { graph.carSync.restore(id) }
     }
 
     /** Home was pressed: bring a floating map back into its box (it may have been minimized or covered). */

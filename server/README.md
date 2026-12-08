@@ -134,8 +134,14 @@ A **theme** is a set of colours:
 | `DELETE /api/layouts/{id}` | Delete |
 | `…/api/themes…` | The same for themes |
 | `GET /api/meta` | The module catalog and colour names, for the editor |
+| `GET /api/backups`, `GET /api/backups/{id}` | Settings backups from launchers (newest first), or one in full |
+| `PUT /api/backups/{id}` | Body: `{ format: "carlauncher-settings", device, settings }`. Launchers send this a little after each settings change |
+| `DELETE /api/backups/{id}` | Delete a backup |
+| `GET`, `PUT`, `DELETE /api/parking` | Where the car was last parked: `{ lat, lon, at, device }` |
 
-`PUT`, `DELETE` and `POST /api/import` need `Authorization: Bearer <ADMIN_TOKEN>` when a token is set.
+`PUT`, `DELETE` and `POST /api/import` need `Authorization: Bearer <ADMIN_TOKEN>` when a token is set. Backups and
+parking are personal, so with a token set, reading them needs it too; enter it in the launcher under
+**Settings → Config server → Admin token**. The **Car** button in the editor shows the parked spot and the backups.
 
 ## Develop
 

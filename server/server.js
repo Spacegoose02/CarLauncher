@@ -245,6 +245,63 @@ function initData() {
   }
 }
 
+// ---- the car's own data: settings backups and where it parked --------------------------------------------
+
+const BACKUP_FORMAT = 'carlauncher-settings';
+
+function backupDir() {
+  return path.join(DATA_DIR, 'backups');
+}
+
+/** Atomic write of a JSON file outside the layouts/themes folders (these don't change the config revision). */
+function writeJson(f, obj) {
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  const tmp = `${f}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(obj, null, 2) + '\n');
+  fs.renameSync(tmp, f);
+}
+
+function readJson(f) {
+  try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; }
+}
+
+/** A launcher's settings, saved under the device's id. Settings stay opaque: the launcher owns their meaning. */
+function validateBackup(o, id) {
+  const errors = [];
+  if (!o || typeof o !== 'object' || Array.isArray(o)) throw new ValidationError(['a backup must be an object']);
+  if (o.format !== BACKUP_FORMAT) errors.push(`format must be "${BACKUP_FORMAT}"`);
+  if (!o.settings || typeof o.settings !== 'object' || Array.isArray(o.settings)) errors.push('settings must be an object');
+  if (errors.length) throw new ValidationError(errors);
+  const device = typeof o.device === 'string' && o.device.trim() ? o.device.trim().slice(0, 80) : id;
+  return { format: BACKUP_FORMAT, formatVersion: Number(o.formatVersion) || 1, id, device, app: typeof o.app === 'string' ? o.app.slice(0, 40) : undefined, savedAt: new Date().toISOString(), settings: o.settings };
+}
+
+function listBackups() {
+  let files = [];
+  try { files = fs.readdirSync(backupDir()).filter((f) => f.endsWith('.json')); } catch {}
+  return files
+    .map((f) => readJson(path.join(backupDir(), f)))
+    .filter(Boolean)
+    .map((b) => ({ id: b.id, device: b.device, app: b.app, savedAt: b.savedAt, keys: Object.keys(b.settings || {}).length }))
+    .sort((a, b) => String(b.savedAt).localeCompare(String(a.savedAt)));
+}
+
+const parkingFile = () => path.join(DATA_DIR, 'parking.json');
+
+function validateParking(o) {
+  const errors = [];
+  if (!o || typeof o !== 'object') throw new ValidationError(['parking must be an object']);
+  const lat = Number(o.lat);
+  const lon = Number(o.lon);
+  if (!Number.isFinite(lat) || lat < -90 || lat > 90) errors.push('lat must be a latitude');
+  if (!Number.isFinite(lon) || lon < -180 || lon > 180) errors.push('lon must be a longitude');
+  const at = o.at === undefined ? Date.now() : Number(o.at);
+  if (!Number.isFinite(at) || at <= 0) errors.push('at must be a time in milliseconds');
+  if (errors.length) throw new ValidationError(errors);
+  const device = typeof o.device === 'string' ? o.device.slice(0, 80) : undefined;
+  return { lat, lon, at: new Date(at).toISOString(), device };
+}
+
 // ---- sharing ----------------------------------------------------------------------------------------
 
 const slug = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 64) || 'untitled';
@@ -477,6 +534,51 @@ async function handle(req, res) {
     return send(res, 200, runImport(await readBody(req, 1024 * 1024), conflict));
   }
 
+  // Settings backups and the parked car are personal: with an admin token set, reading them needs it too.
+  const b = p.match(/^\/api\/backups(?:\/([^/]+))?$/);
+  if (b) {
+    if (!authorized(req)) return send(res, 401, { error: 'admin token required' });
+    const id = b[1] && decodeURIComponent(b[1]);
+    if (id !== undefined && !ID_RE.test(id)) {
+      return send(res, 400, { error: 'id must be lowercase letters, digits, - or _ (64 at most)' });
+    }
+    const f = id && path.join(backupDir(), `${id}.json`);
+    if (req.method === 'GET') {
+      if (!id) return send(res, 200, listBackups());
+      const one = readJson(f);
+      return one ? send(res, 200, one) : send(res, 404, { error: 'not found' });
+    }
+    if (req.method === 'PUT' && id) {
+      const clean = validateBackup(await readBody(req), id);
+      const existed = fs.existsSync(f);
+      writeJson(f, clean);
+      return send(res, existed ? 200 : 201, { id, device: clean.device, savedAt: clean.savedAt });
+    }
+    if (req.method === 'DELETE' && id) {
+      if (!fs.existsSync(f)) return send(res, 404, { error: 'not found' });
+      fs.unlinkSync(f);
+      return send(res, 204, '');
+    }
+    return send(res, 405, { error: 'method not allowed' });
+  }
+  if (p === '/api/parking') {
+    if (!authorized(req)) return send(res, 401, { error: 'admin token required' });
+    if (req.method === 'GET') {
+      const spot = readJson(parkingFile());
+      return spot ? send(res, 200, spot) : send(res, 404, { error: 'no parked car yet' });
+    }
+    if (req.method === 'PUT') {
+      const spot = validateParking(await readBody(req));
+      writeJson(parkingFile(), spot);
+      return send(res, 200, spot);
+    }
+    if (req.method === 'DELETE') {
+      if (fs.existsSync(parkingFile())) fs.unlinkSync(parkingFile());
+      return send(res, 204, '');
+    }
+    return send(res, 405, { error: 'method not allowed' });
+  }
+
   const m = p.match(/^\/api\/(layouts|themes)(?:\/([^/]+))?$/);
   if (m) {
     const [, kind, rawId] = m;
@@ -542,5 +644,5 @@ if (require.main === module) {
 }
 
 module.exports = {
-  createServer, initData, validateLayout, validateTheme, ValidationError, modules, revision, encodeShare, decodeShare, BUILTIN_MODULES,
+  createServer, initData, validateLayout, validateTheme, validateBackup, validateParking, ValidationError, modules, revision, encodeShare, decodeShare, BUILTIN_MODULES,
 };

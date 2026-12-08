@@ -106,6 +106,7 @@
     <button data-tab="themes">Themes</button>
   </nav>
   <div class="actions">
+    <button id="carBtn" title="Where the car is parked, and its settings backups">Car</button>
     <button id="importBtn" title="Add layouts and themes from a share code or a file">Import</button>
     <a class="btn" href="/api/export?download" title="Download every layout and theme as one file (a backup, or to move to another server)">Export all</a>
   </div>
@@ -124,6 +125,16 @@
     <input id="tokenInput" type="password" placeholder="Admin token" style="width:100%">
     <div class="row" style="margin-top:12px;justify-content:flex-end"><button value="cancel">Cancel</button><button value="ok" class="primary">Save token</button></div>
   </form>
+</dialog>
+
+<dialog id="carDlg" class="wide">
+  <h3>Your car</h3>
+  <h2>Parked</h2>
+  <div id="carParked">Loading…</div>
+  <h2>Settings backups</h2>
+  <p class="hint">Launchers with this server set back up their settings here a little after each change. To move them to a new head unit, set this server there and use <b>Settings → Config server → Restore settings</b>.</p>
+  <ul id="carBackups" class="report"></ul>
+  <form method="dialog"><div class="row" style="margin-top:12px;justify-content:flex-end"><button value="close">Close</button></div></form>
 </dialog>
 
 <dialog id="shareDlg" class="wide">
@@ -493,6 +504,45 @@ function ago(iso) {
   return new Date(iso).toLocaleDateString();
 }
 setInterval(refreshStatus, 10000);
+
+// ---- the car: where it's parked and its settings backups ---------------------------------------------
+
+async function showCar() {
+  $('#carParked').textContent = 'Loading…';
+  $('#carBackups').replaceChildren();
+  $('#carDlg').showModal();
+  try {
+    const spot = await api('GET', '/api/parking').catch((e) => {
+      if (/no parked car/.test(e.message)) return null;
+      throw e;
+    });
+    if (!spot) $('#carParked').textContent = 'No parked spot yet. The launcher sends it when the car comes to rest.';
+    else {
+      const ll = `${spot.lat.toFixed(5)},${spot.lon.toFixed(5)}`;
+      $('#carParked').replaceChildren(
+        el('div', {}, `${spot.device ? spot.device + ', ' : ''}parked ${ago(spot.at)} at ${ll}`),
+        el('div', { class: 'row', style: 'margin-top:8px' },
+          el('a', { class: 'btn', href: `https://www.google.com/maps/search/?api=1&query=${ll}`, target: '_blank', rel: 'noopener' }, 'Open in Google Maps'),
+          el('a', { class: 'btn', href: `https://www.openstreetmap.org/?mlat=${spot.lat}&mlon=${spot.lon}#map=18/${spot.lat}/${spot.lon}`, target: '_blank', rel: 'noopener' }, 'OpenStreetMap'),
+        ),
+      );
+    }
+  } catch (e) { $('#carParked').textContent = e.message; }
+  try {
+    const backups = await api('GET', '/api/backups');
+    $('#carBackups').replaceChildren(...(backups.length
+      ? backups.map((b) => el('li', {}, `${b.device} (${b.id}): ${b.keys} settings, saved ${ago(b.savedAt)} `,
+          el('a', { href: `/api/backups/${encodeURIComponent(b.id)}`, download: `${b.id}-settings.json`, onclick: async (ev) => {
+            ev.preventDefault();
+            const data = await api('GET', `/api/backups/${encodeURIComponent(b.id)}`);
+            const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+            el('a', { href: url, download: `${b.id}-settings.json` }).click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+          } }, 'Download')))
+      : [el('li', {}, 'No backups yet.')]));
+  } catch (e) { $('#carBackups').replaceChildren(el('li', { class: 'bad' }, e.message)); }
+}
+$('#carBtn').onclick = showCar;
 
 async function share() {
   const q = `${tab}=${encodeURIComponent(originalId)}`;

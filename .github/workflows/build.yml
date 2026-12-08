@@ -28,13 +28,14 @@ jobs:
       - name: Unit tests
         run: ./gradlew --no-daemon testDebugUnitTest
 
-      - name: Build debug APK
-        run: ./gradlew --no-daemon assembleDebug
+      - name: Build debug and release APKs
+        run: ./gradlew --no-daemon assembleDebug assembleRelease
 
-      - name: Name the APK
+      - name: Name the APKs
         run: |
           mkdir -p out
           cp app/build/outputs/apk/debug/app-debug.apk "out/CarLauncher-${GITHUB_SHA::7}-debug.apk"
+          cp app/build/outputs/apk/release/app-release.apk "out/CarLauncher-${GITHUB_SHA::7}-release.apk"
 
       - uses: actions/upload-artifact@v7
         with:
@@ -50,4 +51,4 @@ jobs:
           gh release create latest-debug out/*.apk \
             --prerelease \
             --title "Latest debug build" \
-            --notes "Debug APK built from ${GITHUB_SHA::7}. Install it with 'allow unknown apps' on."
+            --notes "APKs built from ${GITHUB_SHA::7}. The release APK is smaller and starts faster; the debug one is for troubleshooting. Install with 'allow unknown apps' on."

@@ -82,6 +82,7 @@ class DashboardActivity : ComponentActivity() {
                 CompositionLocalProvider(
                     LocalCarSizes provides if (driving) CarSizes.Driving else CarSizes.Normal,
                     LocalReducedMotion provides driving,
+                    com.spacegoose.carlauncher.ui.LocalLightEffects provides vm.lightEffects(settings),
                     LocalDisplayFont provides settings.displayFont.family,
                 ) {
                     DashboardScreen(vm, artTint)

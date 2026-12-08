@@ -33,6 +33,34 @@ object Http {
         }
     }
 
+    /**
+     * Sends [body] (JSON) with [method], or nothing when null, and returns the reply's text. 404 comes back as
+     * null; other failures throw, like [getText]. Call off the main thread.
+     */
+    fun send(method: String, url: String, key: String?, body: String?): String? {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        try {
+            conn.connectTimeout = TIMEOUT_MS
+            conn.readTimeout = TIMEOUT_MS
+            conn.requestMethod = method
+            conn.setRequestProperty("Accept", "application/json")
+            if (!key.isNullOrBlank()) conn.setRequestProperty("Authorization", "Bearer ${key.trim()}")
+            if (body != null) {
+                conn.doOutput = true
+                conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            }
+            val code = conn.responseCode
+            if (code == 401) throw NeedsKeyException()
+            if (code == 404) return null
+            if (code !in 200..299) throw IllegalStateException("HTTP $code")
+            if (code == 204) return ""
+            return conn.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     fun getBytes(url: String): ByteArray {
         val conn = URL(url).openConnection() as HttpURLConnection
         try {

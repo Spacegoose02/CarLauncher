@@ -16,6 +16,23 @@ import com.spacegoose.carlauncher.maps.MapLaunchMode
 import com.spacegoose.carlauncher.vehicle.SpeedUnit
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import androidx.datastore.preferences.core.doublePreferencesKey
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import kotlinx.coroutines.flow.first
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.double
+import kotlinx.serialization.json.float
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
 import kotlinx.coroutines.flow.map
 import java.io.IOException
 
@@ -40,6 +57,66 @@ class SettingsRepository(context: Context) {
         store.edit { prefs -> write(prefs, transform(read(prefs))) }
     }
 
+    /**
+     * Every saved setting as JSON, for a backup on the config server: each key with its type and value, so
+     * settings added later round-trip without this code knowing them. Device-specific ones are left out.
+     */
+    suspend fun exportJson(): JsonObject {
+        val prefs = store.data.first()
+        return buildJsonObject {
+            for ((key, value) in prefs.asMap()) {
+                if (key.name in NOT_BACKED_UP) continue
+                val entry: JsonObject = when (value) {
+                    is Boolean -> typed("b", JsonPrimitive(value))
+                    is Int -> typed("i", JsonPrimitive(value))
+                    is Long -> typed("l", JsonPrimitive(value))
+                    is Float -> typed("f", JsonPrimitive(value))
+                    is Double -> typed("d", JsonPrimitive(value))
+                    is String -> typed("s", JsonPrimitive(value))
+                    is Set<*> -> typed("ss", JsonArray(value.map { JsonPrimitive(it.toString()) }))
+                    else -> continue
+                }
+                put(key.name, entry)
+            }
+        }
+    }
+
+    /** Replaces this device's settings with a backup from [exportJson] (device-specific ones are kept). Returns how many were restored. */
+    @Suppress("UNCHECKED_CAST")
+    suspend fun importJson(settings: JsonObject): Int {
+        var count = 0
+        store.edit { prefs ->
+            val keep = prefs.asMap().filterKeys { it.name in NOT_BACKED_UP }
+            prefs.clear()
+            for ((k, v) in keep) prefs[k as Preferences.Key<Any>] = v
+            for ((name, raw) in settings) {
+                if (name in NOT_BACKED_UP) continue
+                val entry = raw as? JsonObject ?: continue
+                val v = entry["v"] ?: continue
+                val ok = runCatching {
+                    when ((entry["t"] as? JsonPrimitive)?.content) {
+                        "b" -> prefs[booleanPreferencesKey(name)] = v.jsonPrimitive.boolean
+                        "i" -> prefs[intPreferencesKey(name)] = v.jsonPrimitive.int
+                        "l" -> prefs[longPreferencesKey(name)] = v.jsonPrimitive.long
+                        "f" -> prefs[floatPreferencesKey(name)] = v.jsonPrimitive.float
+                        "d" -> prefs[doublePreferencesKey(name)] = v.jsonPrimitive.double
+                        "s" -> prefs[stringPreferencesKey(name)] = v.jsonPrimitive.content
+                        "ss" -> prefs[stringSetPreferencesKey(name)] = v.jsonArray.map { it.jsonPrimitive.content }.toSet()
+                        else -> return@runCatching false
+                    }
+                    true
+                }.getOrDefault(false)
+                if (ok) count++
+            }
+        }
+        return count
+    }
+
+    private fun typed(type: String, value: JsonElement) = buildJsonObject {
+        put("t", JsonPrimitive(type))
+        put("v", value)
+    }
+
     private object Keys {
         val MAP_APP = stringPreferencesKey("map_app")
         val MAP_MODE = stringPreferencesKey("map_launch_mode")
@@ -61,6 +138,7 @@ class SettingsRepository(context: Context) {
         val CUSTOM_LAYOUT = stringPreferencesKey("custom_layout")
         val THEME_ID = stringPreferencesKey("theme_id")
         val CONFIG_URL = stringPreferencesKey("config_server_url")
+        val CONFIG_KEY = stringPreferencesKey("config_server_key")
         val DRIVING_MODE = stringPreferencesKey("driving_mode")
         val CAR_START_LAUNCH = booleanPreferencesKey("launch_on_car_start")
         val CAR_START_MUSIC = booleanPreferencesKey("resume_music_on_car_start")
@@ -80,6 +158,9 @@ class SettingsRepository(context: Context) {
         val DISPLAY_FONT = stringPreferencesKey("display_font")
         val BACKGROUND = stringPreferencesKey("background")
         val ICON_PACK = stringPreferencesKey("icon_pack")
+        val BACKGROUND_TRACKING = booleanPreferencesKey("background_tracking")
+        val EFFECTS = stringPreferencesKey("effects")
+        val PARKING = booleanPreferencesKey("remember_parking")
     }
 
     private fun read(p: Preferences): LauncherSettings {
@@ -104,6 +185,7 @@ class SettingsRepository(context: Context) {
             customLayoutJson = p[Keys.CUSTOM_LAYOUT] ?: d.customLayoutJson,
             themeId = p[Keys.THEME_ID] ?: d.themeId,
             configServerUrl = p[Keys.CONFIG_URL] ?: d.configServerUrl,
+            configServerKey = p[Keys.CONFIG_KEY] ?: d.configServerKey,
             drivingMode = enumOr(p[Keys.DRIVING_MODE], d.drivingMode),
             launchOnCarStart = p[Keys.CAR_START_LAUNCH] ?: d.launchOnCarStart,
             resumeMusicOnCarStart = p[Keys.CAR_START_MUSIC] ?: d.resumeMusicOnCarStart,
@@ -124,6 +206,9 @@ class SettingsRepository(context: Context) {
             displayFont = enumOr(p[Keys.DISPLAY_FONT], d.displayFont),
             background = enumOr(p[Keys.BACKGROUND], d.background),
             iconPack = p[Keys.ICON_PACK] ?: d.iconPack,
+            backgroundTracking = p[Keys.BACKGROUND_TRACKING] ?: d.backgroundTracking,
+            effects = enumOr(p[Keys.EFFECTS], d.effects),
+            rememberParking = p[Keys.PARKING] ?: d.rememberParking,
         )
     }
 
@@ -147,6 +232,7 @@ class SettingsRepository(context: Context) {
         p[Keys.CUSTOM_LAYOUT] = s.customLayoutJson
         p[Keys.THEME_ID] = s.themeId
         p[Keys.CONFIG_URL] = s.configServerUrl
+        p[Keys.CONFIG_KEY] = s.configServerKey
         p[Keys.DRIVING_MODE] = s.drivingMode.name
         p[Keys.CAR_START_LAUNCH] = s.launchOnCarStart
         p[Keys.CAR_START_MUSIC] = s.resumeMusicOnCarStart
@@ -166,8 +252,16 @@ class SettingsRepository(context: Context) {
         p[Keys.DISPLAY_FONT] = s.displayFont.name
         p[Keys.BACKGROUND] = s.background.name
         p[Keys.ICON_PACK] = s.iconPack
+        p[Keys.BACKGROUND_TRACKING] = s.backgroundTracking
+        p[Keys.EFFECTS] = s.effects.name
+        p[Keys.PARKING] = s.rememberParking
         val dock = s.dockApps
         if (dock == null) p.remove(Keys.DOCK) else p[Keys.DOCK] = dock.joinToString("\n")
+    }
+
+    private companion object {
+        /** Belong to this device, not to the person: the hosted widget, the server itself, what this device can do. */
+        val NOT_BACKED_UP = setOf("wavelength_widget_id", "config_server_url", "config_server_key", "freeform_known_broken")
     }
 
     private inline fun <reified T : Enum<T>> enumOr(name: String?, default: T): T =

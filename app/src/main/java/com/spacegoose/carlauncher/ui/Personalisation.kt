@@ -73,7 +73,7 @@ fun WallpaperLayer(style: BackgroundStyle, photo: ImageBitmap?, accent: Color, m
     val background = MaterialTheme.colorScheme.background
     val dark = background.luminance() < 0.2f
     val wash = background.copy(alpha = if (dark) 0.55f else 0.45f)
-    val still = LocalReducedMotion.current
+    val still = LocalReducedMotion.current || LocalLightEffects.current
     when (style) {
         BackgroundStyle.PLAIN -> Unit
         BackgroundStyle.DEVICE -> Box(modifier.fillMaxSize().background(wash))

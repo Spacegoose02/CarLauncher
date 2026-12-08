@@ -65,7 +65,7 @@ fun MusicBackdrop(tint: Color?, art: Bitmap?, modifier: Modifier = Modifier, opa
             }
     ) {
         // Blur needs Android 12. Older head units get the glow alone, which still looks right.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !LocalLightEffects.current) {
             Crossfade(art, animationSpec = tween(FadeMs), label = "backdrop art") { picture ->
                 if (picture != null) {
                     Image(
