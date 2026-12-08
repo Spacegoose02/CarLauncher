@@ -16,8 +16,9 @@ android {
         // Android 8.0+: covers older head units (many run Android 10/11) and current tablets
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        // The release workflow passes these (-PversionName=0.2.0 -PversionCode=<run number>); local builds use the defaults.
+        versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 1
+        versionName = (project.findProperty("versionName") as String?) ?: "0.1.0"
     }
 
     buildTypes {

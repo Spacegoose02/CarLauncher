@@ -1,0 +1,61 @@
+# Cuts a release: builds the APKs with the version given, tags the commit and publishes a GitHub release.
+# Run it from the Actions tab ("Release" → "Run workflow") and type the version, e.g. 0.2.0.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version, e.g. 0.2.0 (tagged as v0.2.0)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Version must look like 1.2.3, got '$VERSION'"; exit 1
+          fi
+          if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" >/dev/null; then
+            echo "v$VERSION already exists"; exit 1
+          fi
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v4
+
+      - name: Unit tests
+        run: ./gradlew --no-daemon testDebugUnitTest
+
+      - name: Build the APKs
+        env:
+          VERSION: ${{ inputs.version }}
+        run: ./gradlew --no-daemon assembleRelease assembleDebug -PversionName="$VERSION" -PversionCode="${{ github.run_number }}"
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/release/app-release.apk "out/CarLauncher-v$VERSION.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "out/CarLauncher-v$VERSION-debug.apk"
+          gh release create "v$VERSION" out/*.apk \
+            --target "$GITHUB_SHA" \
+            --title "Car Launcher $VERSION" \
+            --generate-notes \
+            --latest \
+            --notes "Install CarLauncher-v$VERSION.apk (the release build: smaller and faster to start). The debug APK is for troubleshooting. If Android refuses to install over an earlier build, uninstall first and restore your settings from the config server (Settings, Config server, Restore settings)."
