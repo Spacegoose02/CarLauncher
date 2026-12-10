@@ -38,6 +38,26 @@ android {
     buildFeatures {
         compose = true
     }
+    testOptions {
+        // Robolectric (the screenshot tests) needs the merged resources: fonts, themes, strings.
+        unitTests.isIncludeAndroidResources = true
+    }
+}
+
+// The screenshot tests (app/src/test/.../screenshots) draw the real cards with made-up data and save PNGs for the
+// docs. They only run when asked: ./gradlew testDebugUnitTest -Pscreenshots
+tasks.withType<Test>().configureEach {
+    if (project.hasProperty("screenshots")) {
+        filter { includeTestsMatching("com.spacegoose.carlauncher.screenshots.*") }
+        systemProperty("roborazzi.test.record", "true")
+        systemProperty("screenshots.dir", rootProject.file("docs/screenshots").absolutePath)
+        testLogging {
+            events("passed", "failed")
+            exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        }
+    } else {
+        exclude("**/screenshots/**")
+    }
 }
 
 kotlin {
@@ -77,4 +97,12 @@ dependencies {
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
 
     testImplementation("junit:junit:4.13.2")
+
+    // Screenshots for the docs (Roborazzi 1.60: later ones need Kotlin 2.3): Robolectric draws the Compose UI on the JVM and Roborazzi saves it as a PNG.
+    testImplementation(composeBom)
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+    testImplementation("org.robolectric:robolectric:4.18.1")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.60.0")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.60.0")
 }

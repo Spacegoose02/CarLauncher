@@ -27,6 +27,10 @@ integrations/  Self-hosted services: Http (GET + Bearer key), ImageCache (team l
 ui/         Compose screens and cards
 ```
 
+Tests are plain JVM unit tests of the pure parts, except `app/src/test/.../screenshots`: Robolectric tests that draw
+the real cards and screens with made-up data (`DocFakes`) and save the README's PNGs in `docs/screenshots`. They only
+run with `-Pscreenshots` (the Screenshots workflow). A new card or screen worth showing gets a scene there.
+
 ## Why two activities
 
 Android never puts an activity of the HOME type into split-screen, so a launcher that is itself the
