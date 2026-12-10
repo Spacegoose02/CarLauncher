@@ -177,6 +177,6 @@ fun DocDashboard(scene: DocScene, overlay: @Composable BoxScope.() -> Unit = {})
                 )
             }
         }
-        overlay()
+        Box(Modifier.fillMaxSize()) { overlay() }
     }
 }

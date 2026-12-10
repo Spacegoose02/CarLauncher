@@ -98,11 +98,11 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
 
-    // Screenshots for the docs: Robolectric draws the Compose UI on the JVM and Roborazzi saves it as a PNG.
+    // Screenshots for the docs (Roborazzi 1.60: later ones need Kotlin 2.3): Robolectric draws the Compose UI on the JVM and Roborazzi saves it as a PNG.
     testImplementation(composeBom)
     testImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
     testImplementation("org.robolectric:robolectric:4.18.1")
-    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.81.0")
-    testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.81.0")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.60.0")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.60.0")
 }
