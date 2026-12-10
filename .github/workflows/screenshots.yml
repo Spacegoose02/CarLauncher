@@ -1,0 +1,52 @@
+# Draws the launcher's screens with made-up data (app/src/test/.../screenshots) and commits the PNGs in
+# docs/screenshots, so the README pictures match the app. Run it from the Actions tab after UI changes; it also runs
+# on pull requests that change the screenshot scenes or this workflow.
+name: Screenshots
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'app/src/test/java/com/spacegoose/carlauncher/screenshots/**'
+      - '.github/workflows/screenshots.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: screenshots-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screenshots:
+    # Only branches in this repository: a fork's pull request can't be pushed to.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v4
+
+      - name: Draw the screens
+        run: ./gradlew --no-daemon testDebugUnitTest -Pscreenshots --continue
+
+      - name: Commit changed screenshots
+        if: always()
+        run: |
+          git add docs/screenshots
+          if git diff --cached --quiet; then
+            echo "Screenshots unchanged."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update docs screenshots"
+          git push
