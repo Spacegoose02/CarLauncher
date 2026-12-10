@@ -115,7 +115,7 @@ fun DocDashboard(scene: DocScene, overlay: @Composable BoxScope.() -> Unit = {})
                     wavelengthInstalled = true,
                     hasNotificationAccess = true,
                     onPlayPause = {}, onPrevious = {}, onNext = {}, onOpenApp = {}, onOpenNowPlaying = {},
-                    artTint = DocFakes.artTint,
+                    artTint = tint,
                     modifier = modifier,
                 )
                 WidgetType.WAVELENGTH_WIDGET -> NotSetUpCard(type, modifier)

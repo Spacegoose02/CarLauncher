@@ -116,7 +116,7 @@ class DocScreenshots {
                 layout = DashboardLayout.NoMap.copy(
                     columns = listOf(
                         DashboardLayout.NoMap.columns[0].copy(
-                            rows = DashboardLayout.NoMap.columns[0].rows + com.spacegoose.carlauncher.layout.WidgetRow(listOf(WidgetType.TRIP)),
+                            rows = DashboardLayout.NoMap.columns[0].rows + com.spacegoose.carlauncher.layout.WidgetRow(listOf(WidgetType.TRIP), weight = 1.6f),
                         ),
                         DashboardLayout.NoMap.columns[1],
                     ),
