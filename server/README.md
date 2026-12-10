@@ -3,6 +3,8 @@
 A small self-hosted app for making dashboard layouts and colour themes in a web page. The launcher fetches
 them from here, so you design on a laptop and the car picks it up.
 
+![The layout editor, with a live preview of the dashboard](../docs/screenshots/server-layout-editor.png)
+
 It is one Node.js file with no dependencies, packaged for Docker. Layouts and themes are stored as plain
 JSON files in `/data` (one file each), so they are easy to back up or edit by hand.
 
@@ -73,7 +75,7 @@ the server behind something like Tailscale or a reverse proxy with HTTPS.
 ## Modules
 
 The editor lists the modules this server knows: `CLOCK`, `SPEEDOMETER`, `MEDIA`, `WAVELENGTH_WIDGET`, `MAP`
-(one per layout), `WEATHER` and `SPORTS`. A layout may also use a module name the server doesn't list yet
+(one per layout), `WEATHER`, `SPORTS`, `PHONE` and `CAR_DATA`. A layout may also use a module name the server doesn't list yet
 (**+ module → Other…**), for a newer launcher; a launcher that doesn't have that module skips the layout.
 
 To add or relabel modules without rebuilding the image, put a `modules.json` in the data folder:
