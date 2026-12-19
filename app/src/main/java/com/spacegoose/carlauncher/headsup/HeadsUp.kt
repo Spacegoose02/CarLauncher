@@ -5,13 +5,16 @@ import com.spacegoose.carlauncher.notifications.IncomingMessage
 import com.spacegoose.carlauncher.notifications.Messages
 import com.spacegoose.carlauncher.integrations.sports.TeamScore
 import com.spacegoose.carlauncher.integrations.weather.WeatherNow
+import com.spacegoose.carlauncher.vehicle.maintenance.DueLevel
+import com.spacegoose.carlauncher.vehicle.maintenance.DueStatus
+import com.spacegoose.carlauncher.vehicle.maintenance.Maintenance
 import com.spacegoose.carlauncher.vehicle.obd.DtcKind
 import com.spacegoose.carlauncher.vehicle.obd.TroubleCodeReport
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-enum class HeadsUpKind { CHECK_ENGINE, MESSAGE, WEATHER_ALERT, RAIN, LIVE_SCORE, DRIVE_TIME }
+enum class HeadsUpKind { CHECK_ENGINE, MESSAGE, WEATHER_ALERT, RAIN, LIVE_SCORE, DRIVE_TIME, MAINTENANCE }
 
 /** One chip on the heads-up strip: a glance-sized fact that matters right now. */
 data class HeadsUpItem(
@@ -97,6 +100,21 @@ object HeadsUp {
             else -> "${first.code} · ${first.info.summary}"
         }
         return HeadsUpItem(HeadsUpKind.CHECK_ENGINE, "🔧", "Check engine", detail, urgent = true, id = HeadsUpKind.CHECK_ENGINE.name)
+    }
+
+    /**
+     * One chip for car maintenance that is due (or due soon), the most urgent item named; nothing when all is well.
+     * The strip only has room for a few chips, so it goes after the time-critical ones.
+     */
+    fun maintenance(statuses: List<DueStatus>, imperial: Boolean): HeadsUpItem? {
+        val due = statuses.filter { it.recorded && it.level != DueLevel.OK }.sortedByDescending { it.progress }
+        val first = due.firstOrNull() ?: return null
+        val title = if (due.size > 1) "${first.item.name} +${due.size - 1}" else first.item.name
+        return HeadsUpItem(
+            HeadsUpKind.MAINTENANCE, first.item.emoji, title,
+            Maintenance.describe(first, imperial),
+            urgent = first.level == DueLevel.DUE, id = HeadsUpKind.MAINTENANCE.name,
+        )
     }
 
     private fun rainEmoji(icon: String) = when (icon) {

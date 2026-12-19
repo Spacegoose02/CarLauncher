@@ -35,7 +35,9 @@ const BUILTIN_MODULES = [
   { type: 'WEATHER', label: 'Weather', description: 'Current conditions, rain soon and alerts' },
   { type: 'SPORTS', label: 'Sports scores', description: 'Live, next and last games for your teams' },
   { type: 'PHONE', label: 'Phone', description: 'Favourite contacts to call with one tap, and a keypad' },
-  { type: 'CAR_DATA', label: 'Car data (OBD-II)', description: 'Rpm, coolant, fuel and battery from a Bluetooth adapter' },
+  { type: 'CAR_DATA', label: 'Car data (OBD-II)', description: 'Rpm, coolant, fuel and battery from a Bluetooth, Wi-Fi or USB adapter' },
+  { type: 'MAINTENANCE', label: 'Maintenance', description: 'Oil, filters, tires and insurance: what is due next' },
+  { type: 'MY_CAR', label: 'My car', description: 'A photo of your car with speed, odometer and the next service' },
 ];
 const MODULE_RE = /^[A-Z][A-Z0-9_]{1,39}$/;
 const THEME_COLORS = ['accent', 'onAccent', 'background', 'surface', 'surfaceVariant', 'text', 'textSecondary'];

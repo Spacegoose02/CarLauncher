@@ -14,13 +14,18 @@ class Speaker(context: Context) {
     private var ready = false
     private var pending: String? = null
 
-    fun speak(text: String) {
+    fun speak(text: String) = speak(text, TextToSpeech.QUEUE_FLUSH)
+
+    /** Speaks after whatever is being said now, rather than cutting it off: for car alerts. */
+    fun say(text: String) = speak(text, TextToSpeech.QUEUE_ADD)
+
+    private fun speak(text: String, mode: Int) {
         val engine = tts
         if (engine != null && ready) {
-            engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "msg")
+            engine.speak(text, mode, null, "msg")
             return
         }
-        pending = text
+        pending = if (mode == TextToSpeech.QUEUE_ADD && pending != null) "$pending $text" else text
         if (engine == null) {
             tts = TextToSpeech(appContext) { status ->
                 ready = status == TextToSpeech.SUCCESS

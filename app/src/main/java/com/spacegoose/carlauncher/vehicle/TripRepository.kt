@@ -14,11 +14,14 @@ class TripRepository(context: Context) {
     val trip: StateFlow<Trip> = _trip.asStateFlow()
     private var savedAt = 0L
 
-    fun feed(metersPerSecond: Float?, fuelPercent: Int?) {
+    /** Moves the trip on; returns the metres driven since the last reading (for the maintenance odometer). */
+    fun feed(metersPerSecond: Float?, fuelPercent: Int?): Double {
         val now = System.currentTimeMillis()
-        val next = TripComputer.update(TripComputer.current(_trip.value, now), metersPerSecond, fuelPercent, now)
+        val current = TripComputer.current(_trip.value, now)
+        val next = TripComputer.update(current, metersPerSecond, fuelPercent, now)
         _trip.value = next
         if (now - savedAt > SAVE_EVERY_MS) save(next)
+        return (next.distanceMeters - current.distanceMeters).coerceAtLeast(0.0)
     }
 
     fun reset() {

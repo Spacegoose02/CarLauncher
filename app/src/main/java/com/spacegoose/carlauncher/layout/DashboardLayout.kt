@@ -14,6 +14,10 @@ enum class WidgetType {
     CAR_DATA,
     /** Distance, driving time, average and top speed, and fuel economy for the trip so far. */
     TRIP,
+    /** Oil changes, filters, tires, insurance: what's due next, by distance or date. */
+    MAINTENANCE,
+    /** A photo of the car with its name, speed, odometer, next maintenance, fuel and battery. */
+    MY_CAR,
 }
 
 @Serializable

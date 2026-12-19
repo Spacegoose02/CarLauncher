@@ -36,6 +36,89 @@ import com.spacegoose.carlauncher.vehicle.obd.TroubleCodeReport
 
 /** Made-up but believable data for the docs screenshots. Nothing here talks to a real service. */
 object DocFakes {
+    private const val DAY = 24 * 60 * 60 * 1000L
+
+    /** A schedule with one item due, one coming up and the rest fine. Odometer 48,210 mi. */
+    val maintenance: com.spacegoose.carlauncher.vehicle.maintenance.MaintenanceState
+        get() {
+            val mi = com.spacegoose.carlauncher.vehicle.maintenance.Maintenance.KM_PER_MILE
+            val odo = 48_210 * mi
+            val items = com.spacegoose.carlauncher.vehicle.maintenance.Maintenance.defaults(imperial = true).map {
+                when (it.id) {
+                    "oil" -> it.copy(doneAtKm = odo - 4_780 * mi, doneAtMillis = now - 150 * DAY)
+                    "tires" -> it.copy(doneAtKm = odo - 6_240 * mi, doneAtMillis = now - 200 * DAY)
+                    "air_filter", "cabin_filter" -> it.copy(doneAtKm = odo - 7_900 * mi, doneAtMillis = now - 160 * DAY)
+                    "brakes" -> it.copy(doneAtKm = odo - 3_100 * mi, doneAtMillis = now - 90 * DAY)
+                    "insurance" -> it.copy(doneAtMillis = now - 340 * DAY)
+                    else -> it.copy(doneAtMillis = now - 120 * DAY)
+                }
+            }
+            return com.spacegoose.carlauncher.vehicle.maintenance.MaintenanceState(odometerKm = odo, odometerSet = true, items = items)
+        }
+
+    /** Five minutes of a made-up drive: pulling away, cruising, a hill, easing off. */
+    val history: com.spacegoose.carlauncher.vehicle.obd.ObdHistory
+        get() {
+            var h = com.spacegoose.carlauncher.vehicle.obd.ObdHistory()
+            val start = now - 5 * 60_000L
+            for (i in 0..300) {
+                val t = i / 300.0
+                val speed = (97 * (1 - Math.exp(-i / 25.0)) + 8 * Math.sin(t * 9)).toInt()
+                val hill = if (t in 0.55..0.75) 1.0 else 0.0
+                h = h.add(
+                    ObdReading(
+                        rpm = (900 + speed * 13 + 600 * hill + 120 * Math.sin(t * 31)).toInt(),
+                        speedKmh = speed,
+                        coolantC = (60 + 31 * (1 - Math.exp(-i / 60.0))).toInt(),
+                        fuelPercent = 64,
+                        batteryVolts = (14.1 + 0.15 * Math.sin(t * 17)).toFloat(),
+                        intakeC = 28,
+                        engineLoadPercent = (22 + 30 * hill + 6 * Math.sin(t * 23)).toInt(),
+                        throttlePercent = (14 + 20 * hill + 5 * Math.sin(t * 19)).toInt(),
+                    ),
+                    start + i * 1000L,
+                )
+            }
+            return h
+        }
+
+    /** A plain car shape standing in for a cut-out photo. */
+    val carPhoto: androidx.compose.ui.graphics.ImageBitmap by lazy {
+        val w = 640
+        val h = 280
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val body = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(0f, 60f, 0f, 230f, 0xFF4FA3D8.toInt(), 0xFF1C4F7A.toInt(), Shader.TileMode.CLAMP)
+        }
+        val glass = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF16202B.toInt() }
+        val tyre = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF111111.toInt() }
+        val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFB8C2CC.toInt() }
+        val path = android.graphics.Path().apply {
+            moveTo(30f, 200f)
+            lineTo(40f, 150f)
+            quadTo(60f, 128f, 150f, 120f)
+            lineTo(220f, 70f)
+            quadTo(260f, 50f, 380f, 52f)
+            quadTo(440f, 56f, 490f, 118f)
+            quadTo(590f, 128f, 610f, 160f)
+            lineTo(612f, 200f)
+            close()
+        }
+        c.drawPath(path, body)
+        c.drawPath(android.graphics.Path().apply {
+            moveTo(235f, 78f); quadTo(265f, 64f, 330f, 64f); lineTo(330f, 118f); lineTo(178f, 120f); close()
+        }, glass)
+        c.drawPath(android.graphics.Path().apply {
+            moveTo(345f, 64f); quadTo(420f, 66f, 465f, 116f); lineTo(345f, 118f); close()
+        }, glass)
+        for (x in listOf(150f, 495f)) {
+            c.drawCircle(x, 205f, 52f, tyre)
+            c.drawCircle(x, 205f, 28f, rim)
+        }
+        bmp.asImageBitmap()
+    }
+
     private val now get() = System.currentTimeMillis()
 
     /** 60 mph. */
@@ -71,6 +154,7 @@ object DocFakes {
 
     val obd = ObdReading(
         rpm = 2150, speedKmh = 97, coolantC = 91, fuelPercent = 64, batteryVolts = 14.2f, intakeC = 28, engineLoadPercent = 34,
+        throttlePercent = 18,
     )
 
     val codesClear get() = TroubleCodeReport(monitor = MonitorStatus(milOn = false, storedCount = 0), scannedAt = now)

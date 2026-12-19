@@ -26,6 +26,12 @@ import com.spacegoose.carlauncher.ui.NowPlayingScreen
 import com.spacegoose.carlauncher.ui.QuickControlsPanel
 import com.spacegoose.carlauncher.ui.SettingsPanel
 import com.spacegoose.carlauncher.ui.TroubleCodesScreen
+import com.spacegoose.carlauncher.ui.CarScreen
+import com.spacegoose.carlauncher.ui.CarTab
+import com.spacegoose.carlauncher.ui.LiveDataPane
+import com.spacegoose.carlauncher.ui.MaintenanceActions
+import com.spacegoose.carlauncher.ui.MaintenancePane
+import com.spacegoose.carlauncher.vehicle.SpeedUnit
 import com.spacegoose.carlauncher.vehicle.obd.ObdStatus
 import org.junit.Before
 import org.junit.Rule
@@ -150,6 +156,46 @@ class DocScreenshots {
         DocTheme(LauncherSettings(), null) {
             TroubleCodesScreen(DocFakes.codesCheckEngine, ObdStatus.CONNECTED, carMoving = false, {}, {}, {})
         }
+    }
+
+    @Test
+    fun maintenance() = shoot("maintenance") {
+        DocTheme(LauncherSettings(), null) {
+            CarScreen(CarTab.MAINTENANCE, CarTab.entries, "2019 Mazda 3", {}, {}) {
+                MaintenancePane(DocFakes.maintenance, SpeedUnit.MPH, MaintenanceActions({}, {}, {}, {}), Modifier.fillMaxSize())
+            }
+        }
+    }
+
+    @Test
+    fun liveData() = shoot("live-data") {
+        DocTheme(LauncherSettings(), null) {
+            CarScreen(CarTab.LIVE, CarTab.entries, "2019 Mazda 3", {}, {}) {
+                LiveDataPane(DocFakes.history, DocFakes.obd, ObdStatus.CONNECTED, SpeedUnit.MPH, Modifier.fillMaxSize())
+            }
+        }
+    }
+
+    @Test
+    fun dashboardMyCar() = shoot("dashboard-my-car") {
+        DocDashboard(
+            DocScene(
+                layout = DashboardLayout.MapRight.copy(
+                    columns = listOf(
+                        com.spacegoose.carlauncher.layout.LayoutColumn(
+                            listOf(
+                                com.spacegoose.carlauncher.layout.WidgetRow(listOf(WidgetType.MY_CAR), weight = 1.3f),
+                                com.spacegoose.carlauncher.layout.WidgetRow(listOf(WidgetType.MAINTENANCE), weight = 1f),
+                            ),
+                            weight = 0.42f,
+                        ),
+                        DashboardLayout.MapRight.columns[1],
+                    ),
+                ),
+                nowPlaying = null,
+                headsUp = emptyList(),
+            ),
+        )
     }
 
     @Test

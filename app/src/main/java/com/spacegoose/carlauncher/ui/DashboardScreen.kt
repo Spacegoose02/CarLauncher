@@ -102,6 +102,10 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
     val parkedSpot by vm.parkedSpot.collectAsStateWithLifecycle()
     val backupStatus by vm.backupStatus.collectAsStateWithLifecycle()
     val moving by vm.moving.collectAsStateWithLifecycle()
+    val maintenance by vm.maintenance.collectAsStateWithLifecycle()
+    val obdHistory by vm.obdHistory.collectAsStateWithLifecycle()
+    val codeExplanations by vm.codeExplanations.collectAsStateWithLifecycle()
+    val carPhoto by vm.carPhoto.collectAsStateWithLifecycle()
     // The background glows with the album art while a song plays (see [musicAccent]).
     val musicTint = musicAccent(settings, nowPlaying, artTint)
 
@@ -223,6 +227,19 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
             WidgetType.WEATHER -> WeatherCard(weather, vm::refreshWeather, modifier)
             WidgetType.SPORTS -> SportsCard(sports, vm.graph.images, vm::refreshSports, modifier)
             WidgetType.TRIP -> TripCard(trip, settings.speedUnit, settings.fuelTankLitres, vm::resetTrip, modifier)
+            WidgetType.MAINTENANCE -> MaintenanceCard(maintenance, settings.speedUnit, { vm.openCar(CarTab.MAINTENANCE) }, modifier)
+            WidgetType.MY_CAR -> MyCarCard(
+                photo = carPhoto,
+                carName = settings.carName,
+                // The car's own speed when the adapter gives it, otherwise GPS.
+                speed = obdReading.speedKmh?.let { kmh -> settings.speedUnit.fromMetersPerSecond(kmh / 3.6f) }
+                    ?: speed?.let { settings.speedUnit.fromMetersPerSecond(it.metersPerSecond) },
+                unit = settings.speedUnit,
+                maintenance = maintenance,
+                reading = obdReading,
+                onOpen = { vm.openCar(if (settings.obdAdapterAddress.isNotBlank() && !vm.safeMode) CarTab.LIVE else CarTab.MAINTENANCE) },
+                modifier = modifier,
+            )
         }
     }
 
@@ -292,7 +309,7 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
     val lifecycle by androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val inFront = lifecycle.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
     val canRest = inFront && settings.ambientWhenParked && !moving && draft == null && incomingCall == null &&
-        !vm.settingsOpen && !vm.drawerOpen && !vm.troubleCodesOpen && vm.quickState == null && vm.openMessageKey == null
+        !vm.settingsOpen && !vm.drawerOpen && vm.carTab == null && vm.quickState == null && vm.openMessageKey == null
     LaunchedEffect(canRest, touches) {
         if (canRest) {
             delay(AmbientAfterMs)
@@ -381,6 +398,7 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
                     onHeadsUpTap = { item ->
                         when (item.kind) {
                             HeadsUpKind.CHECK_ENGINE -> vm.openTroubleCodes()
+                            HeadsUpKind.MAINTENANCE -> vm.openCar(CarTab.MAINTENANCE)
                             HeadsUpKind.MESSAGE -> vm.openMessageKey = item.ref
                             else -> Unit
                         }
@@ -454,27 +472,58 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
                     onBackup = vm::backupNow,
                     onListBackups = vm::listBackups,
                     onRestoreBackup = vm::restoreBackup,
+                    car = CarSettingsHooks(
+                        onSetEndpoint = vm::setObdEndpoint,
+                        onRequestUsbPermission = vm::requestUsbPermission,
+                        usbAdapterPresent = vm::usbAdapterPresent,
+                        onPickCarPhoto = { uri, removeBackground -> vm.setCarPhoto(context, uri, removeBackground) },
+                        onClearCarPhoto = vm::clearCarPhoto,
+                        hasCarPhoto = carPhoto != null,
+                        onOpenMaintenance = { vm.openCar(CarTab.MAINTENANCE) },
+                    ),
                 )
             }
         }
 
-        // Engine trouble codes cover the dashboard until closed.
+        // The car screen (live graphs, engine codes, maintenance) covers the dashboard until closed.
         AnimatedVisibility(
-            visible = vm.troubleCodesOpen,
+            visible = vm.carTab != null,
             enter = fadeIn(tween(250)) + scaleIn(tween(250), initialScale = 0.96f),
             exit = fadeOut(tween(200)) + scaleOut(tween(200), targetScale = 0.96f),
         ) {
-            // Moving by the car's own speed or by GPS (about 7 km/h): clearing codes waits until it's stopped.
-            val carMoving = (obdReading.speedKmh ?: 0) > 0 || (speed?.metersPerSecond ?: 0f) > 2f
-            TroubleCodesScreen(
-                report = troubleCodes,
-                status = obdStatus,
-                carMoving = carMoving,
-                onScan = vm::scanTroubleCodes,
-                onClear = vm::clearTroubleCodes,
-                onClose = { vm.troubleCodesOpen = false },
+            // Keep showing the last tab while the screen fades out.
+            var lastTab by remember { mutableStateOf(CarTab.MAINTENANCE) }
+            vm.carTab?.let { lastTab = it }
+            val tabs = if (obdSetUp) CarTab.entries else listOf(CarTab.MAINTENANCE)
+            CarScreen(
+                tab = lastTab,
+                tabs = tabs,
+                carName = settings.carName,
+                onTab = { t ->
+                    if (t == CarTab.CODES && vm.carTab != CarTab.CODES) vm.openTroubleCodes() else vm.carTab = t
+                },
+                onClose = { vm.carTab = null },
                 modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
-            )
+            ) { tab ->
+                when (tab) {
+                    CarTab.LIVE -> LiveDataPane(obdHistory, obdReading, obdStatus, settings.speedUnit, Modifier.fillMaxSize())
+                    CarTab.CODES -> {
+                        // Moving by the car's own speed or by GPS (about 7 km/h): clearing codes waits until it's stopped.
+                        val carMoving = (obdReading.speedKmh ?: 0) > 0 || (speed?.metersPerSecond ?: 0f) > 2f
+                        TroubleCodesScreen(
+                            report = troubleCodes,
+                            status = obdStatus,
+                            carMoving = carMoving,
+                            onScan = vm::scanTroubleCodes,
+                            onClear = vm::clearTroubleCodes,
+                            onClose = null,
+                            explain = if (settings.aiApiKey.isBlank()) null
+                            else CodeExplain(codeExplanations, vm::explainCode, vm::explainAgain),
+                        )
+                    }
+                    CarTab.MAINTENANCE -> MaintenancePane(maintenance, settings.speedUnit, vm.maintenanceActions, Modifier.fillMaxSize())
+                }
+            }
         }
 
         // Quick controls, dropped down over the dashboard.

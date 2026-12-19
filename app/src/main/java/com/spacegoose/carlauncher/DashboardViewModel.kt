@@ -161,15 +161,23 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
         },
         graph.obd.troubleCodes,
         com.spacegoose.carlauncher.notifications.NotificationHub.messages,
-    ) { pick, engine, msgs -> pick(engine, msgs) }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+        graph.maintenance.state,
+    ) { pick, engine, msgs, care ->
+        val items = pick(engine, msgs)
+        val s = settings.value
+        // Maintenance that's due takes the strip's last place, behind anything time-critical.
+        val chip = if (!s.headsUpStrip) null
+        else HeadsUp.maintenance(com.spacegoose.carlauncher.vehicle.maintenance.Maintenance.statuses(care, System.currentTimeMillis()), s.speedUnit == SpeedUnit.MPH)
+        if (chip == null) items else (items.take(HeadsUp.MAX_ITEMS - 1) + chip)
+    }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val dockApps: StateFlow<List<AppEntry>> = combine(settings, apps) { s, list -> resolveDock(s, list) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     var drawerOpen by mutableStateOf(false)
     var settingsOpen by mutableStateOf(false)
-    /** The full-screen engine trouble codes view. */
-    var troubleCodesOpen by mutableStateOf(false)
+    /** The full-screen car view (live graphs, trouble codes, maintenance) and its tab; null when closed. */
+    var carTab by mutableStateOf<com.spacegoose.carlauncher.ui.CarTab?>(null)
     /** The full-screen now-playing view. */
     var nowPlayingOpen by mutableStateOf(false)
     var mapStatus by mutableStateOf<String?>(null)
@@ -188,6 +196,7 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     init {
+        viewModelScope.launch { graph.carPhoto.load() }
         // Never hold the dashboard back for long, even if the settings file is slow to read.
         viewModelScope.launch {
             delay(SETTINGS_WAIT_MS)
@@ -214,7 +223,13 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
                 else if (started) graph.drive.dashboardStarted(obdAddress(), background = true)
             }
         }
-        viewModelScope.launch { settings.collect { graph.drive.rememberParking = it.rememberParking } }
+        viewModelScope.launch {
+            settings.collect {
+                graph.drive.rememberParking = it.rememberParking
+                graph.drive.spokenAlerts = it.obdSpokenAlerts
+                graph.drive.imperial = it.speedUnit == SpeedUnit.MPH
+            }
+        }
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED)
             addAction(Intent.ACTION_PACKAGE_REMOVED)
@@ -381,12 +396,64 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Opens the trouble codes screen and reads the codes again. */
     fun openTroubleCodes() {
+        openCar(com.spacegoose.carlauncher.ui.CarTab.CODES)
+        graph.obd.scanCodes()
+    }
+
+    /** Opens the car screen on [tab]. */
+    fun openCar(tab: com.spacegoose.carlauncher.ui.CarTab) {
         drawerOpen = false
         settingsOpen = false
         nowPlayingOpen = false
-        troubleCodesOpen = true
-        graph.obd.scanCodes()
+        carTab = tab
     }
+
+    /** The maintenance schedule and odometer. */
+    val maintenance = graph.maintenance.state
+    val maintenanceActions = com.spacegoose.carlauncher.ui.MaintenanceActions(
+        markDone = graph.maintenance::markDone,
+        save = graph.maintenance::upsert,
+        remove = graph.maintenance::remove,
+        setOdometer = graph.maintenance::setOdometer,
+    )
+
+    /** The last few minutes of engine data, for the live graphs. */
+    val obdHistory = graph.obd.history
+
+    /** Trouble codes explained by Claude so far. */
+    val codeExplanations = graph.codeExplainer.explanations
+
+    fun explainCode(code: com.spacegoose.carlauncher.vehicle.obd.TroubleCode) {
+        val s = settings.value
+        graph.codeExplainer.explain(s.aiApiKey, code, s.carName, graph.obd.troubleCodes.value.checkEngine)
+    }
+
+    fun explainAgain(code: com.spacegoose.carlauncher.vehicle.obd.TroubleCode) {
+        graph.codeExplainer.forget(code.code)
+        explainCode(code)
+    }
+
+    /** The car photo for the My car card. */
+    val carPhoto = graph.carPhoto.photo
+
+    fun setCarPhoto(context: Context, uri: android.net.Uri, removeBackground: Boolean) {
+        viewModelScope.launch {
+            android.widget.Toast.makeText(context, "Preparing the photo...", android.widget.Toast.LENGTH_SHORT).show()
+            val how = graph.carPhoto.save(uri, removeBackground)
+            android.widget.Toast.makeText(context, how?.message ?: "Couldn't use that picture", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
+    fun clearCarPhoto() = graph.carPhoto.clear()
+
+    /** Connects to a Wi-Fi or USB adapter (or a Bluetooth one by address), saved in the same setting as before. */
+    fun setObdEndpoint(endpoint: com.spacegoose.carlauncher.vehicle.obd.ObdEndpoint?) = updateSettings {
+        it.copy(obdAdapterAddress = endpoint?.encode() ?: "", obdAdapterName = endpoint?.describe() ?: "")
+    }
+
+    fun requestUsbPermission() = graph.obd.requestUsbPermission()
+
+    fun usbAdapterPresent() = graph.obd.usbAdapterPresent()
 
     fun scanTroubleCodes() = graph.obd.scanCodes()
 
@@ -582,7 +649,10 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun listBackups() = graph.carSync.list()
 
     fun restoreBackup(id: String) {
-        viewModelScope.launch { graph.carSync.restore(id) }
+        viewModelScope.launch {
+            graph.carSync.restore(id)
+            graph.maintenance.reload()
+        }
     }
 
     /** Home was pressed: bring a floating map back into its box (it may have been minimized or covered). */
@@ -590,7 +660,7 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
         drawerOpen = false
         settingsOpen = false
         nowPlayingOpen = false
-        troubleCodesOpen = false
+        carTab = null
         if (mapInBox && settings.value.reopenMapOnHome) openMap(activity)
     }
 
@@ -638,7 +708,7 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
         when {
             ambientOpen -> ambientOpen = false
             editDraft != null -> editDraft = null
-            troubleCodesOpen -> troubleCodesOpen = false // drawn over everything else
+            carTab != null -> carTab = null // drawn over everything else
             settingsOpen -> settingsOpen = false
             drawerOpen -> drawerOpen = false
             nowPlayingOpen -> nowPlayingOpen = false

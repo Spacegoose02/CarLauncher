@@ -59,7 +59,13 @@ class AppGraph(context: Context) {
     /** Where the car was left. */
     val parking = com.spacegoose.carlauncher.vehicle.ParkingRepository(context)
     /** Keeps GPS, the trip and OBD-II going while the map covers the dashboard. */
-    val drive = com.spacegoose.carlauncher.vehicle.DriveTracker(context, vehicle, obd, trips, parking)
+    /** The maintenance schedule and odometer. */
+    val maintenance = com.spacegoose.carlauncher.vehicle.maintenance.MaintenanceRepository(settings)
+    val drive = com.spacegoose.carlauncher.vehicle.DriveTracker(context, vehicle, obd, trips, parking, maintenance, speaker)
+    /** The car photo for the My car card. */
+    val carPhoto = com.spacegoose.carlauncher.vehicle.CarPhotoStore(context)
+    /** Trouble codes explained by Claude, with the person's own key. */
+    val codeExplainer = com.spacegoose.carlauncher.vehicle.obd.CodeExplainer()
     /** Settings backups and the parked car on the config server. */
     val carSync = com.spacegoose.carlauncher.config.CarSync(context, settings, parking)
 }

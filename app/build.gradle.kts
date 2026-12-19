@@ -96,6 +96,16 @@ dependencies {
     // first launch instead of after the system has watched it run for a few days.
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
 
+    // USB OBD-II cables: drivers for the FTDI, CH340, CP210x, PL2303 and CDC serial chips they use.
+    implementation("com.github.mik3y:usb-serial-for-android:3.9.0")
+    // The My car card's photo: Google's on-device subject segmentation cuts the car out of its background
+    // (through Play services; without them the launcher falls back to a simple cut-out of its own).
+    implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
+    implementation("com.google.android.gms:play-services-base:18.5.0")
+    implementation("androidx.exifinterface:exifinterface:1.3.7")
+    // Trouble codes explained in plain words by Claude, with the person's own API key.
+    implementation("com.anthropic:anthropic-java:3.24.0")
+
     testImplementation("junit:junit:4.13.2")
 
     // Screenshots for the docs (Roborazzi 1.60: later ones need Kotlin 2.3): Robolectric draws the Compose UI on the JVM and Roborazzi saves it as a PNG.
