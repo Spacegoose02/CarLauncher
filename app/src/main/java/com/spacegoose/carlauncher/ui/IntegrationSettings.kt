@@ -141,7 +141,7 @@ internal fun SportsSettings(
 
 /** A text setting that saves on Done or the Save button, so half-typed addresses aren't used. */
 @Composable
-private fun SavedField(label: String, saved: String, type: KeyboardType, onSave: (String) -> Unit) {
+internal fun SavedField(label: String, saved: String, type: KeyboardType, onSave: (String) -> Unit) {
     var text by remember(saved) { mutableStateOf(saved) }
     val focus = LocalFocusManager.current
     val save = {

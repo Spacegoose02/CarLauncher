@@ -118,6 +118,7 @@ fun SettingsPanel(
     onBackup: () -> Unit = {},
     onListBackups: suspend () -> Result<List<com.spacegoose.carlauncher.config.BackupInfo>> = { Result.success(emptyList()) },
     onRestoreBackup: (String) -> Unit = {},
+    car: CarSettingsHooks = CarSettingsHooks(),
     /** The installed apps each phone projection button can open. */
     projectionCandidates: (com.spacegoose.carlauncher.projection.ProjectionKind) -> List<com.spacegoose.carlauncher.apps.AppEntry> = { emptyList() },
     /** The app picked to swap with the map in the map box, or null. */
@@ -289,32 +290,16 @@ fun SettingsPanel(
                     }
                 }
 
-                Section("Car data (OBD-II)")
-                Hint("Rpm, coolant, fuel, battery and engine trouble codes from a Bluetooth ELM327 adapter. Pair it in Bluetooth settings first.")
-                val needsBluetoothPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                    ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
-                if (needsBluetoothPermission) {
-                    Action("Allow Bluetooth to find the adapter") { bluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT) }
-                } else {
-                    val devices = remember(resumes) { pairedObdDevices() }
-                    val current = devices.firstOrNull { it.address == settings.obdAdapterAddress }
-                        ?: settings.obdAdapterAddress.takeIf { it.isNotEmpty() }
-                            ?.let { PairedDevice(settings.obdAdapterName.ifEmpty { it }, it) }
-                    val options = listOf<PairedDevice?>(null) + (devices + listOfNotNull(current)).distinctBy { it.address }
-                    Choice("Adapter", options, current, { it?.name ?: "None" }) { v -> onSetObdAdapter(v) }
-                    if (devices.isEmpty()) Hint("No paired Bluetooth devices found.")
-                }
-                if (settings.obdAdapterAddress.isNotEmpty()) {
-                    Action("Show engine trouble codes", onOpenTroubleCodes)
-                }
-                Action("Open Bluetooth settings") { open(Settings.ACTION_BLUETOOTH_SETTINGS) }
-                Stepper(
-                    label = "Fuel tank size",
-                    value = if (settings.fuelTankLitres == 0) "Not set" else "${settings.fuelTankLitres} L",
-                    onSmaller = { onChange { it.copy(fuelTankLitres = (it.fuelTankLitres - 5).coerceAtLeast(0)) } },
-                    onBigger = { onChange { it.copy(fuelTankLitres = (it.fuelTankLitres + 5).coerceAtMost(150)) } },
+                CarSettingsSection(
+                    settings = settings,
+                    onChange = onChange,
+                    resumes = resumes,
+                    pairedObdDevices = pairedObdDevices,
+                    onSetObdAdapter = onSetObdAdapter,
+                    onOpenTroubleCodes = onOpenTroubleCodes,
+                    onRequestBluetoothPermission = { bluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT) },
+                    hooks = car,
                 )
-                Hint("With the tank size and an adapter that reports the fuel level, the Trip card shows fuel economy.")
 
                 Section("Media")
                 Choice("Media card follows", MediaSourcePreference.entries, settings.mediaSource, { it.label }) { v ->
@@ -552,7 +537,7 @@ internal fun Action(label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Stepper(label: String, value: String, onSmaller: () -> Unit, onBigger: () -> Unit) {
+internal fun Stepper(label: String, value: String, onSmaller: () -> Unit, onBigger: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = TouchTarget),
         verticalAlignment = Alignment.CenterVertically,
@@ -580,7 +565,7 @@ internal fun Toggle(label: String, checked: Boolean, onChange: (Boolean) -> Unit
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun <T> Choice(label: String, options: List<T>, selected: T, name: (T) -> String, onSelect: (T) -> Unit) {
+internal fun <T> Choice(label: String, options: List<T>, selected: T, name: (T) -> String, onSelect: (T) -> Unit) {
     Column(Modifier.padding(vertical = 6.dp)) {
         Text(label, style = MaterialTheme.typography.bodyLarge)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

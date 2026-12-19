@@ -8,7 +8,7 @@ with a dock of your car apps along the bottom.
 ![The dashboard on a 10-inch tablet: clock, speed, weather, live scores and music on the left, the map box on the right, and the dock with heads-up chips along the bottom](docs/screenshots/dashboard.png)
 
 **Contents:** [Install](#install) · [First-time setup](#first-time-setup) · [The map box and Waze](#the-map-box-and-waze) ·
-[Dashboard cards](#dashboard-cards) · [While you drive](#while-you-drive) · [Engine trouble codes](#engine-trouble-codes) ·
+[Dashboard cards](#dashboard-cards) · [While you drive](#while-you-drive) · [Your car](#your-car-live-data-engine-codes-and-maintenance) ·
 [Make it yours](#make-it-yours) · [Updates](#updates) · [Backup to USB](#backup-to-a-file-or-usb-stick) · [Config server](#config-server-layouts-themes-backups) · [Atoto S8 and other head units](#atoto-s8-and-other-head-units) ·
 [Build it yourself](#build-it-yourself)
 
@@ -37,7 +37,7 @@ right end of the dock.
 | Speed, weather where you are, the trip computer | Tap **Allow** on the speed card (location). |
 | The media card following Spotify, YouTube Music, podcasts…, the next-turn card, message chips and the incoming-call screen | **Settings → Media → Let the launcher follow other music apps and turn-by-turn directions** (notification access). Wavelength works without it. |
 | Contacts on the phone card, and recent calls | Tap **Allow** on the phone card. |
-| Engine data and trouble codes | Pair your Bluetooth ELM327 OBD-II adapter in Android, then pick it in **Settings → Car data (OBD-II)**. |
+| Engine data, trouble codes and spoken alerts | Pick your ELM327 OBD-II adapter (Bluetooth, Wi-Fi or USB) in **Settings → Car data (OBD-II)**. See [Adapters](#adapters). |
 | The launcher coming back by itself when the car starts (head units that sleep) | **Settings → Driving → Display over other apps** (Android 10 and later). |
 | Waze opening beside the launcher on Android 7 to 11 | Turn on **Car Launcher split-screen helper** in Android's Accessibility settings. **Settings → Map** has a button that takes you there. |
 | Weather and scores | They work out of the box with the default servers. See [Weather and scores](#weather-and-sports-scores) to use your own. |
@@ -113,12 +113,15 @@ The dashboard is made of cards ("modules"). Pick a ready-made layout in **Settin
 | **Phone** | Favourite and frequent contacts as big one-tap call buttons, recent calls to call back (missed ones in red), and a keypad button that opens the dialer or the head unit's Bluetooth phone app. |
 | **Car data** | Rpm, coolant temperature, fuel level and battery voltage from an OBD-II adapter. It reconnects by itself when the ignition comes on. |
 | **Trip** | Distance, driving time, average and top speed, and fuel used or economy (with the OBD-II adapter and your tank size in **Settings → Car data**). A new trip starts after four hours parked. |
+| **Maintenance** | What's due next (oil, tires, filters, brakes, insurance, registration), with a bar for each. Tap for the [schedule](#maintenance). |
+| **My car** | A photo of your car with the background cut out, its name, speed, odometer, the next service, and fuel and battery with an OBD-II adapter. |
 | **Map** | The [map box](#the-map-box-and-waze). |
 
 ![No-map layout with the clock, speed and trip computer on the left and a large media card, in the Exo 2 font on the Aurora background](docs/screenshots/dashboard-no-map.png)
 
 The **dock** along the bottom has the app drawer, the map, the voice assistant (mic), your favourite apps,
-**heads-up chips** (rain on the way, live games, drive times home and to work, new messages, check engine),
+**heads-up chips** (rain on the way, live games, drive times home and to work, new messages, check engine,
+maintenance due),
 quick controls and settings. Long-press an app in the drawer to add it to the dock, and long-press a dock icon to
 remove it. Swipe up on the dock for all apps.
 
@@ -160,17 +163,60 @@ Everything is sized for driving: touch targets are at least 64 dp and the text i
 | ![Quick controls: volume and brightness sliders, Wi-Fi, Bluetooth and hotspot tiles](docs/screenshots/quick-controls.png) | ![Incoming call screen with big Decline and Answer buttons](docs/screenshots/incoming-call.png) |
 | ![The full-screen player](docs/screenshots/now-playing.png) | ![The parked clock with the date, weather and the song playing](docs/screenshots/parked-clock.png) |
 
-## Engine trouble codes
+## Your car: live data, engine codes and maintenance
 
-With the OBD-II adapter connected, the launcher reads the car's stored, pending and permanent trouble codes and
-the check engine light. When the light is on, the car data card and the dock show **Check engine** with the code.
-Tap either for the codes in plain words (common generic codes are described; maker-specific ones say which system
-they're about). **Clear codes** asks first and only works with the car stopped.
+Tap the car data, maintenance or My car card for the car screen, with three tabs.
+
+**Live data** graphs the last five minutes of rpm, speed, coolant, battery, engine load, throttle, intake air and
+fuel, with the value now in large type and a dashed line where coolant, battery or fuel turns worrying.
+
+![Live data: five minutes of rpm, speed, coolant, battery, load, throttle and intake air as line graphs](docs/screenshots/live-data.png)
+
+**Engine codes**: with the OBD-II adapter connected, the launcher reads the car's stored, pending and permanent
+trouble codes and the check engine light. When the light is on, the car data card and the dock show **Check
+engine** with the code. Codes are described in plain words (common generic codes are described; maker-specific
+ones say which system they're about). **Clear codes** asks first and only works with the car stopped.
+
+With your own Claude API key in **Settings → Explain trouble codes with Claude**, each code also gets an
+**Explain** button: what it means for your car, the likely causes and how urgent it is. Only the code, its generic
+description, your car's name and the light's state are sent, and it's billed to your key, which stays on the device.
 
 ![Engine codes: the check engine light is on, with P0420 (catalytic converter efficiency below threshold) and P0171 (system too lean)](docs/screenshots/trouble-codes.png)
 
-Any Bluetooth (classic) ELM327 adapter works. Pair it in Android's Bluetooth settings first, then choose it in
+### Spoken alerts
+
+While an adapter is connected (also behind a full-screen map), the launcher says out loud when the engine
+overheats, the battery isn't charging with the engine running or is low with it off, fuel is low, or the check
+engine light comes on. Each is said once, then again at most every 15 minutes. Turn them off in
 **Settings → Car data (OBD-II)**.
+
+### Maintenance
+
+The schedule starts with oil changes, tire rotation, air and cabin filters, a brake check, insurance renewal and
+registration; add your own or change the intervals. Each comes due by distance, by date, or whichever is first.
+Tap **Done today** after a service, or tap an item to enter when it was last done. Distance comes from the trip
+computer as you drive; enter the odometer from your dashboard once so it matches, or let cars that report their
+odometer over OBD-II fill it in. Something due or due soon shows as a chip in the dock.
+
+![Maintenance: odometer 48,210 mi, the oil change due soon, the tire rotation overdue, and the other items with their bars](docs/screenshots/maintenance.png)
+
+### My car card
+
+Add a photo of your car in **Settings → My car**. Its background is cut out on the device with Google's on-device
+subject segmentation (the model downloads through Play services the first time); without Play services a simpler
+cut-out is used, which works best against a plain wall or sky. Nothing is uploaded.
+
+![The My car and Maintenance cards beside the map box](docs/screenshots/dashboard-my-car.png)
+
+### Adapters
+
+Any ELM327 adapter works, picked in **Settings → Car data (OBD-II)**:
+
+| Adapter | Set up |
+|---|---|
+| Bluetooth (classic) | Pair it in Android's Bluetooth settings, then choose it. |
+| Wi-Fi | Join its Wi-Fi network (often WiFi_OBDII or V-LINK), then choose Wi-Fi. The usual address, 192.168.0.10 port 35000, is filled in. |
+| USB cable | Plug it into the head unit, choose USB cable, and allow access when Android asks. FTDI, CH340, CP210x and PL2303 cables work. |
 
 ## Make it yours
 

@@ -66,6 +66,8 @@ val WidgetType.label: String
         WidgetType.PHONE -> "Phone"
         WidgetType.CAR_DATA -> "Car data"
         WidgetType.TRIP -> "Trip"
+        WidgetType.MAINTENANCE -> "Maintenance"
+        WidgetType.MY_CAR -> "My car"
         WidgetType.PLAYER -> "Tall player"
         WidgetType.GAUGE -> "Dial speedometer"
     }

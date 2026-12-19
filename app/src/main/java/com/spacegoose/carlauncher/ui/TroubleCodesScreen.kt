@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.spacegoose.carlauncher.vehicle.obd.DtcDescriptions
 import com.spacegoose.carlauncher.vehicle.obd.DtcKind
+import com.spacegoose.carlauncher.vehicle.obd.Explanation
 import com.spacegoose.carlauncher.vehicle.obd.ObdStatus
 import com.spacegoose.carlauncher.vehicle.obd.TroubleCode
 import com.spacegoose.carlauncher.vehicle.obd.TroubleCodeReport
@@ -68,8 +69,10 @@ fun TroubleCodesScreen(
     carMoving: Boolean,
     onScan: () -> Unit,
     onClear: () -> Unit,
-    onClose: () -> Unit,
+    /** Null when the screen sits inside the car screen, which has its own close button. */
+    onClose: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    explain: CodeExplain? = null,
 ) {
     var confirmClear by rememberSaveable { mutableStateOf(false) }
     Surface(
@@ -88,12 +91,12 @@ fun TroubleCodesScreen(
                         Spacer(Modifier.weight(1f))
                         ClearButton(report, status, carMoving) { confirmClear = true }
                     }
-                    CodeList(report, status, Modifier.weight(0.64f).fillMaxHeight())
+                    CodeList(report, status, explain, Modifier.weight(0.64f).fillMaxHeight())
                 }
             } else {
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Summary(report, status, onScan, onClose)
-                    CodeList(report, status, Modifier.weight(1f).fillMaxWidth())
+                    CodeList(report, status, explain, Modifier.weight(1f).fillMaxWidth())
                     ClearButton(report, status, carMoving) { confirmClear = true }
                 }
             }
@@ -132,7 +135,7 @@ fun TroubleCodesScreen(
 
 /** Title, the check engine light, when the codes were read, and the scan and close buttons. */
 @Composable
-private fun ColumnScope.Summary(report: TroubleCodeReport, status: ObdStatus, onScan: () -> Unit, onClose: () -> Unit) {
+private fun ColumnScope.Summary(report: TroubleCodeReport, status: ObdStatus, onScan: () -> Unit, onClose: (() -> Unit)?) {
     val context = LocalContext.current
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("Engine codes", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold,
@@ -141,9 +144,11 @@ private fun ColumnScope.Summary(report: TroubleCodeReport, status: ObdStatus, on
             modifier = Modifier.size(TouchTarget)) {
             Icon(Icons.Filled.Refresh, "Read the codes again")
         }
-        Spacer(Modifier.width(12.dp))
-        FilledTonalIconButton(onClick = onClose, modifier = Modifier.size(TouchTarget)) {
-            Icon(Icons.Filled.Close, "Close")
+        if (onClose != null) {
+            Spacer(Modifier.width(12.dp))
+            FilledTonalIconButton(onClick = onClose, modifier = Modifier.size(TouchTarget)) {
+                Icon(Icons.Filled.Close, "Close")
+            }
         }
     }
     val monitor = report.monitor
@@ -175,7 +180,7 @@ private fun ColumnScope.Summary(report: TroubleCodeReport, status: ObdStatus, on
 
 /** The codes, most serious list first; or why there aren't any. */
 @Composable
-private fun CodeList(report: TroubleCodeReport, status: ObdStatus, modifier: Modifier) {
+private fun CodeList(report: TroubleCodeReport, status: ObdStatus, explain: CodeExplain?, modifier: Modifier) {
     if (report.codes.isEmpty()) {
         Box(modifier, contentAlignment = Alignment.Center) {
             val (text, color) = when {
@@ -195,14 +200,22 @@ private fun CodeList(report: TroubleCodeReport, status: ObdStatus, modifier: Mod
         return
     }
     LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 8.dp)) {
-        items(report.codes, key = { it.code }) { CodeRow(it) }
+        items(report.codes, key = { it.code }) { CodeRow(it, explain) }
     }
 }
 
+/** Explaining codes with Claude: what has been explained so far, and asking for one. Null when no key is set. */
+class CodeExplain(
+    val explanations: Map<String, Explanation>,
+    val onExplain: (TroubleCode) -> Unit,
+    val onRetry: (TroubleCode) -> Unit,
+)
+
 @Composable
-private fun CodeRow(code: TroubleCode) {
+private fun CodeRow(code: TroubleCode, explain: CodeExplain?) {
     val info = code.info
     Surface(shape = RoundedCornerShape(18.dp), color = glassSurface(), border = glassEdge(), modifier = Modifier.fillMaxWidth()) {
+      Column {
         Row(
             Modifier.heightIn(min = TouchTarget).padding(horizontal = 18.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -224,7 +237,35 @@ private fun CodeRow(code: TroubleCode) {
                     Text(DtcDescriptions.URGENT_ADVICE, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                 }
             }
+            if (explain != null && explain.explanations[code.code] == null) {
+                Spacer(Modifier.width(10.dp))
+                OutlinedButton(onClick = { explain.onExplain(code) }, modifier = Modifier.heightIn(min = TouchTarget - 8.dp)) {
+                    Text("Explain")
+                }
+            }
         }
+        when (val e = explain?.explanations?.get(code.code)) {
+            null -> Unit
+            Explanation.Loading -> Row(Modifier.padding(start = 18.dp, end = 18.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(10.dp))
+                Text("Asking Claude...", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            is Explanation.Done -> Column(Modifier.padding(start = 18.dp, end = 18.dp, bottom = 14.dp)) {
+                Text(e.text, style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    "Explained by Claude. It can be wrong, so check with a mechanic before a repair.",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+            is Explanation.Failed -> Row(Modifier.padding(start = 18.dp, end = 18.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(e.reason, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
+                TextButton(onClick = { explain?.onRetry?.invoke(code) }) { Text("Try again") }
+            }
+        }
+      }
     }
 }
 

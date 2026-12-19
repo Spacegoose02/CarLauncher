@@ -69,9 +69,10 @@ fun HeadsUpChips(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             items(shown, key = { it.id }) { item ->
-                // The check engine chip opens the trouble codes and a message chip opens the message; the
-                // others are only to read.
-                val tappable = item.kind == HeadsUpKind.CHECK_ENGINE || item.kind == HeadsUpKind.MESSAGE
+                // The check engine chip opens the trouble codes, a message chip opens the message and the
+                // maintenance chip opens the schedule; the others are only to read.
+                val tappable = item.kind == HeadsUpKind.CHECK_ENGINE || item.kind == HeadsUpKind.MESSAGE ||
+                    item.kind == HeadsUpKind.MAINTENANCE
                 val tap = if (tappable) Modifier.clip(RoundedCornerShape(50)).clickable { onTap(item) } else Modifier
                 HeadsUpChip(item, Modifier.animateItem().fillMaxHeight().then(tap))
             }

@@ -25,6 +25,14 @@ class ObdProtocolTest {
         assertEquals(88, ObdProtocol.apply(ObdReading(), ObdPid.SPEED, "410D58>").speedKmh)
     }
 
+    @Test fun throttleAndOdometer() {
+        assertEquals(50, ObdProtocol.apply(ObdReading(), ObdPid.THROTTLE, "411180>").throttlePercent)
+        // 0x000BC614 = 771604 tenths of a km
+        assertEquals(77160.4, ObdProtocol.apply(ObdReading(), ObdPid.ODOMETER, "41A6000BC614>").odometerKm!!, 0.001)
+        // A car that answers zero doesn't really keep its odometer there.
+        assertNull(ObdProtocol.apply(ObdReading(), ObdPid.ODOMETER, "41A600000000>").odometerKm)
+    }
+
     @Test fun noDataLeavesTheReadingAlone() {
         val before = ObdReading(rpm = 900)
         assertEquals(before, ObdProtocol.apply(before, ObdPid.RPM, "NO DATA\r\r>"))

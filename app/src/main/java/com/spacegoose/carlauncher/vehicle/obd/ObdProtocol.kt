@@ -9,6 +9,9 @@ data class ObdReading(
     val batteryVolts: Float? = null,
     val intakeC: Int? = null,
     val engineLoadPercent: Int? = null,
+    val throttlePercent: Int? = null,
+    /** The car's own odometer (PID A6), which only newer cars report. */
+    val odometerKm: Double? = null,
 )
 
 /** One mode 01 request, and how to read its answer. */
@@ -19,6 +22,8 @@ enum class ObdPid(val command: String, val bytes: Int) {
     FUEL("012F", 1),
     INTAKE("010F", 1),
     LOAD("0104", 1),
+    THROTTLE("0111", 1),
+    ODOMETER("01A6", 4),
 }
 
 /**
@@ -55,6 +60,12 @@ object ObdProtocol {
             ObdPid.FUEL -> reading.copy(fuelPercent = Math.round(b[0] * 100f / 255f))
             ObdPid.INTAKE -> reading.copy(intakeC = b[0] - 40)
             ObdPid.LOAD -> reading.copy(engineLoadPercent = Math.round(b[0] * 100f / 255f))
+            ObdPid.THROTTLE -> reading.copy(throttlePercent = Math.round(b[0] * 100f / 255f))
+            ObdPid.ODOMETER -> {
+                // Tenths of a km in four bytes; 0 means the car doesn't really keep it there.
+                val tenths = (b[0].toLong() shl 24) or (b[1].toLong() shl 16) or (b[2].toLong() shl 8) or b[3].toLong()
+                if (tenths <= 0L) reading else reading.copy(odometerKm = tenths / 10.0)
+            }
         }
     }
 

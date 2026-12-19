@@ -111,6 +111,15 @@ dependencies {
     // first launch instead of after the system has watched it run for a few days.
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
 
+    // USB OBD-II cables: drivers for the FTDI, CH340, CP210x, PL2303 and CDC serial chips they use.
+    implementation("com.github.mik3y:usb-serial-for-android:3.9.0")
+    // The My car card's photo: Google's on-device subject segmentation cuts the car out of its background
+    // (through Play services; without them the launcher falls back to a simple cut-out of its own).
+    implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
+    implementation("com.google.android.gms:play-services-base:18.5.0")
+    implementation("androidx.exifinterface:exifinterface:1.3.7")
+    // Trouble codes explained in plain words by Claude, with the person's own API key.
+    implementation("com.anthropic:anthropic-java:3.24.0")
     // QR codes for the update screen (scan to read the release notes on a phone). Apache 2.0.
     implementation("com.google.zxing:core:3.5.3")
 

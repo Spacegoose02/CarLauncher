@@ -46,7 +46,9 @@ import com.spacegoose.carlauncher.ui.EditCardOverlay
 import com.spacegoose.carlauncher.ui.EditColumnFooter
 import com.spacegoose.carlauncher.ui.LocalDisplayFont
 import com.spacegoose.carlauncher.ui.LocalReducedMotion
+import com.spacegoose.carlauncher.ui.MaintenanceCard
 import com.spacegoose.carlauncher.ui.MapPane
+import com.spacegoose.carlauncher.ui.MyCarCard
 import com.spacegoose.carlauncher.ui.MediaCard
 import com.spacegoose.carlauncher.ui.MusicBackdrop
 import com.spacegoose.carlauncher.ui.NotSetUpCard
@@ -147,6 +149,10 @@ fun DocDashboard(scene: DocScene, overlay: @Composable BoxScope.() -> Unit = {})
                 WidgetType.WEATHER -> WeatherCard(DocFakes.weather, {}, modifier)
                 WidgetType.SPORTS -> SportsCard(DocFakes.sports, images, {}, modifier)
                 WidgetType.TRIP -> TripCard(DocFakes.trip, scene.settings.speedUnit, 55, {}, modifier)
+                WidgetType.MAINTENANCE -> MaintenanceCard(DocFakes.maintenance, scene.settings.speedUnit, {}, modifier)
+                WidgetType.MY_CAR -> MyCarCard(
+                    DocFakes.carPhoto, "2019 Mazda 3", 60, scene.settings.speedUnit, DocFakes.maintenance, DocFakes.obd, {}, modifier,
+                )
                 WidgetType.PLAYER -> PlayerCard(
                     nowPlaying = scene.nowPlaying,
                     wavelengthInstalled = true,

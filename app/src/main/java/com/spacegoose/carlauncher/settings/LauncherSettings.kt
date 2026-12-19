@@ -124,6 +124,12 @@ data class LauncherSettings(
     val effects: EffectsLevel = EffectsLevel.AUTO,
     /** Remember where the car was left and show it on the map. */
     val rememberParking: Boolean = true,
+    /** The car's year, make and model ("2019 Mazda 3"), for the My car card and code explanations; empty when not set. */
+    val carName: String = "",
+    /** Say overheating, a battery that isn't charging, low fuel and the check engine light out loud. */
+    val obdSpokenAlerts: Boolean = true,
+    /** The person's own Claude API key, for explaining trouble codes in plain words; empty turns that off. */
+    val aiApiKey: String = "",
     /** The map fills the whole screen behind see-through glass cards. */
     val glassOverMap: Boolean = false,
     /** Android Auto and CarPlay buttons on the map box. */

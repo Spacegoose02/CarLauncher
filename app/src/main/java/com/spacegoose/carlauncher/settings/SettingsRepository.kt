@@ -57,6 +57,13 @@ class SettingsRepository(context: Context) {
         store.edit { prefs -> write(prefs, transform(read(prefs))) }
     }
 
+    /** The maintenance tracker's odometer and schedule (JSON), kept here so settings backups include it. */
+    suspend fun readMaintenance(): String? = store.data.catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }.first()[Keys.MAINTENANCE]
+
+    suspend fun saveMaintenance(json: String) {
+        store.edit { it[Keys.MAINTENANCE] = json }
+    }
+
     /**
      * Every saved setting as JSON, for a backup on the config server: each key with its type and value, so
      * settings added later round-trip without this code knowing them. Device-specific ones are left out.
@@ -161,6 +168,10 @@ class SettingsRepository(context: Context) {
         val BACKGROUND_TRACKING = booleanPreferencesKey("background_tracking")
         val EFFECTS = stringPreferencesKey("effects")
         val PARKING = booleanPreferencesKey("remember_parking")
+        val MAINTENANCE = stringPreferencesKey("maintenance")
+        val CAR_NAME = stringPreferencesKey("car_name")
+        val OBD_ALERTS = booleanPreferencesKey("obd_spoken_alerts")
+        val AI_KEY = stringPreferencesKey("ai_api_key")
         val GLASS_MAP = booleanPreferencesKey("glass_over_map")
         val PROJECTION_BUTTONS = booleanPreferencesKey("projection_buttons")
         val ANDROID_AUTO_APP = stringPreferencesKey("android_auto_app")
@@ -217,6 +228,9 @@ class SettingsRepository(context: Context) {
             backgroundTracking = p[Keys.BACKGROUND_TRACKING] ?: d.backgroundTracking,
             effects = enumOr(p[Keys.EFFECTS], d.effects),
             rememberParking = p[Keys.PARKING] ?: d.rememberParking,
+            carName = p[Keys.CAR_NAME] ?: d.carName,
+            obdSpokenAlerts = p[Keys.OBD_ALERTS] ?: d.obdSpokenAlerts,
+            aiApiKey = p[Keys.AI_KEY] ?: d.aiApiKey,
             glassOverMap = p[Keys.GLASS_MAP] ?: d.glassOverMap,
             projectionButtons = p[Keys.PROJECTION_BUTTONS] ?: d.projectionButtons,
             androidAutoApp = p[Keys.ANDROID_AUTO_APP] ?: d.androidAutoApp,
@@ -271,6 +285,9 @@ class SettingsRepository(context: Context) {
         p[Keys.BACKGROUND_TRACKING] = s.backgroundTracking
         p[Keys.EFFECTS] = s.effects.name
         p[Keys.PARKING] = s.rememberParking
+        p[Keys.CAR_NAME] = s.carName
+        p[Keys.OBD_ALERTS] = s.obdSpokenAlerts
+        p[Keys.AI_KEY] = s.aiApiKey
         p[Keys.GLASS_MAP] = s.glassOverMap
         p[Keys.PROJECTION_BUTTONS] = s.projectionButtons
         p[Keys.ANDROID_AUTO_APP] = s.androidAutoApp
@@ -284,8 +301,11 @@ class SettingsRepository(context: Context) {
     }
 
     private companion object {
-        /** Belong to this device, not to the person: the hosted widget, the server itself, what this device can do. */
-        val NOT_BACKED_UP = setOf("wavelength_widget_id", "config_server_url", "config_server_key", "freeform_known_broken")
+        /**
+         * Belong to this device, not to the person: the hosted widget, the server itself, what this device can do.
+         * The AI key is a secret that bills its owner, so it stays on the device too.
+         */
+        val NOT_BACKED_UP = setOf("wavelength_widget_id", "config_server_url", "config_server_key", "freeform_known_broken", "ai_api_key")
     }
 
     private inline fun <reified T : Enum<T>> enumOr(name: String?, default: T): T =

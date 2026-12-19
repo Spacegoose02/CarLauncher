@@ -21,8 +21,14 @@ maps/nav    Turn-by-turn on the built-in map: Route/OsrmRoutes (pure: OSRM steps
 media/      MediaRepository (Wavelength via MediaBrowserCompat + other apps via MediaSessionManager),
             chooseMediaSource (pure), WavelengthWidgetHost (AppWidgetHost), MediaNotificationListener
 vehicle/    VehicleDataSource interface, GpsSpeedSource, DrivingState (pure: "is the car moving" for bigger buttons)
-vehicle/obd ObdProtocol (pure: ELM327 commands and answers), Elm327Source (Bluetooth SPP connection and polling)
+vehicle/obd ObdProtocol (pure: ELM327 commands and answers), Elm327Source (connection and polling),
+            ObdEndpoint (pure: Bluetooth address, "wifi:host:port" or "usb" in one setting), ObdLink (Bluetooth SPP,
+            Wi-Fi TCP bound to the Wi-Fi network, USB serial), ObdHistory (pure: the live graphs' last 5 minutes),
+            ObdAlerts (pure: spoken warnings with hold times and hysteresis), CodeExplainer (Claude, person's own key)
             TroubleCodeProtocol (pure: modes 03/07/0A/04 and PID 0101), DtcDescriptions (pure: codes in words)
+vehicle/maintenance  Maintenance (pure: due by distance or date), MaintenanceRepository (odometer + schedule as
+            JSON in the settings store, fed by the trip computer or PID A6)
+vehicle/    CarPhotoStore (ML Kit subject segmentation, BackgroundRemoval as the pure fallback)
 daynight/   SunPosition (pure: sun elevation, so ThemeMode.AUTO_SUN goes dark at sunset)
 phone/      ContactsRepository: favourite/frequent contacts, calling, finding the dialer or BT phone app
 automation/ CarStart (boot, screen-on after a long sleep, power back: bring the dashboard up), CarStartRules (pure)

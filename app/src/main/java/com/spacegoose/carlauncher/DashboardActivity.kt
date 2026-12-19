@@ -112,7 +112,7 @@ class DashboardActivity : ComponentActivity() {
                 vm.drawerOpen = false
                 vm.settingsOpen = false
                 vm.nowPlayingOpen = false
-                vm.troubleCodesOpen = false
+                vm.carTab = null
                 vm.runStartActions(this, carStart = true)
                 extras.playWelcome()
             }
