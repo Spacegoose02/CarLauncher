@@ -13,6 +13,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MaintenanceTest {
+    @org.junit.Before fun englishNumbers() = java.util.Locale.setDefault(java.util.Locale.US)
+
     private val day = 24 * 60 * 60 * 1000L
     private val now = 1_800_000_000_000L
     private val oil = MaintenanceItem("oil", "Oil change", everyKm = 8000.0, everyDays = 180)
@@ -30,7 +32,7 @@ class MaintenanceTest {
         assertEquals(DueLevel.OK, ok.level)
         assertEquals(6000.0, ok.kmLeft!!, 0.01)
         assertEquals(150L, ok.daysLeft)
-        assertEquals("in 6000 km", Maintenance.describe(ok, imperial = false))
+        assertEquals("in 6,000 km", Maintenance.describe(ok, imperial = false))
 
         val soon = Maintenance.status(done, 57_700.0, now)
         assertEquals(DueLevel.SOON, soon.level)

@@ -65,7 +65,7 @@ object Maintenance {
         fun dist(miles: Int, km: Int) = if (imperial) miles * KM_PER_MILE else km.toDouble()
         return listOf(
             MaintenanceItem("oil", "Oil change", "🛢️", everyKm = dist(5_000, 8_000), everyDays = 180),
-            MaintenanceItem("tires", "Tire rotation", "🛞", everyKm = dist(6_000, 10_000)),
+            MaintenanceItem("tires", "Tire rotation", "🔄", everyKm = dist(6_000, 10_000)),
             MaintenanceItem("air_filter", "Engine air filter", "🌬️", everyKm = dist(15_000, 25_000), everyDays = 365),
             MaintenanceItem("cabin_filter", "Cabin air filter", "🍃", everyKm = dist(15_000, 25_000), everyDays = 365),
             MaintenanceItem("brakes", "Brake check", "🛑", everyKm = dist(12_000, 20_000), everyDays = 365),
@@ -140,7 +140,7 @@ object Maintenance {
     /** A short line for a card or chip: "Due now", "in 420 mi", "in 12 days", "3 days overdue". */
     fun describe(s: DueStatus, imperial: Boolean): String {
         val dist = s.kmLeft?.let { km ->
-            val v = Math.round(kotlin.math.abs(if (imperial) km / KM_PER_MILE else km))
+            val v = String.format(java.util.Locale.getDefault(), "%,d", Math.round(kotlin.math.abs(if (imperial) km / KM_PER_MILE else km)))
             val u = if (imperial) "mi" else "km"
             if (km <= 0) "$v $u overdue" else "in $v $u"
         }

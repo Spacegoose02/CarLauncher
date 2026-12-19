@@ -28,7 +28,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.spacegoose.carlauncher.vehicle.SpeedUnit
 import com.spacegoose.carlauncher.vehicle.maintenance.DueLevel
@@ -118,8 +117,6 @@ fun MyCarCard(
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = maxWidth > maxHeight * 1.3f
             val title = fitText(maxWidth, maxHeight, chars = 18, heightFraction = 0.1f, max = 24.dp)
-            // Read outside the Row and Column: their scopes hide BoxWithConstraints' maxHeight.
-            val cardHeight = maxHeight
             if (wide) {
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     Column(Modifier.weight(1.1f).fillMaxHeight()) {
@@ -127,14 +124,14 @@ fun MyCarCard(
                             overflow = TextOverflow.Ellipsis)
                         CarPicture(photo, Modifier.weight(1f).fillMaxWidth())
                     }
-                    TileGrid(tiles, columns = 2, modifier = Modifier.weight(1f).fillMaxHeight(), maxHeight = cardHeight)
+                    TileGrid(tiles, columns = 2, modifier = Modifier.weight(1f).fillMaxHeight())
                 }
             } else {
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(carName.ifBlank { "My car" }, fontSize = title, fontWeight = FontWeight.SemiBold, maxLines = 1,
                         overflow = TextOverflow.Ellipsis)
                     CarPicture(photo, Modifier.weight(1f).fillMaxWidth())
-                    TileGrid(tiles.take(4), columns = 2, modifier = Modifier.weight(0.9f).fillMaxWidth(), maxHeight = cardHeight / 2)
+                    TileGrid(tiles.take(4), columns = 2, modifier = Modifier.weight(0.9f).fillMaxWidth())
                 }
             }
         }
@@ -155,10 +152,9 @@ private fun CarPicture(photo: ImageBitmap?, modifier: Modifier) {
 private data class Tile(val label: String, val value: String, val unit: String, val warn: Boolean = false)
 
 @Composable
-private fun TileGrid(tiles: List<Tile>, columns: Int, modifier: Modifier, maxHeight: Dp) {
+private fun TileGrid(tiles: List<Tile>, columns: Int, modifier: Modifier) {
     val rows = tiles.chunked(columns)
     if (rows.isEmpty()) return
-    val value = fitText(160.dp, maxHeight / rows.size, chars = 7, heightFraction = 0.32f, max = 30.dp)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         rows.forEach { row ->
             Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -168,18 +164,23 @@ private fun TileGrid(tiles: List<Tile>, columns: Int, modifier: Modifier, maxHei
                         shape = RoundedCornerShape(14.dp),
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f),
                     ) {
-                        Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalArrangement = Arrangement.Center) {
-                            Text(t.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                t.value + if (t.unit.isEmpty()) "" else " ${t.unit}",
-                                fontSize = value,
-                                lineHeight = value,
-                                fontWeight = if (t.warn) FontWeight.SemiBold else FontWeight.Light,
-                                color = if (t.warn) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                        BoxWithConstraints(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), contentAlignment = Alignment.CenterStart) {
+                            val text = t.value + if (t.unit.isEmpty()) "" else " ${t.unit}"
+                            // Sized to the tile it's in, so the whole value shows rather than "48,2...".
+                            val value = fitText(maxWidth, maxHeight, chars = text.length.coerceAtLeast(4), heightFraction = 0.42f, max = 30.dp)
+                            Column(verticalArrangement = Arrangement.Center) {
+                                Text(t.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    text,
+                                    fontSize = value,
+                                    lineHeight = value,
+                                    fontWeight = if (t.warn) FontWeight.SemiBold else FontWeight.Light,
+                                    color = if (t.warn) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
                 }
