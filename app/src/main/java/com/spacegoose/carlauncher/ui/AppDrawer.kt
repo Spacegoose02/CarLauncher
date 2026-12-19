@@ -53,6 +53,12 @@ fun AppDrawer(
     onAppInfo: (AppEntry) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    /** The fold-away shortcuts over the map. */
+    isMapShortcut: (AppEntry) -> Boolean = { false },
+    onToggleMapShortcut: ((AppEntry) -> Unit)? = null,
+    /** The app that can float in the map box in place of the map. */
+    isBoxApp: (AppEntry) -> Boolean = { false },
+    onSetBoxApp: ((AppEntry?) -> Unit)? = null,
 ) {
     var query by remember { mutableStateOf("") }
     val shown = if (query.isBlank()) apps else apps.filter { it.label.contains(query.trim(), ignoreCase = true) }
@@ -83,7 +89,11 @@ fun AppDrawer(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 items(shown, key = { it.key }) { app ->
-                    DrawerItem(app, isDocked(app), onLaunch, onAddToDock, onRemoveFromDock, onAppInfo)
+                    DrawerItem(
+                        app, isDocked(app), onLaunch, onAddToDock, onRemoveFromDock, onAppInfo,
+                        mapShortcut = isMapShortcut(app), onToggleMapShortcut = onToggleMapShortcut,
+                        boxApp = isBoxApp(app), onSetBoxApp = onSetBoxApp,
+                    )
                 }
             }
         }
@@ -99,6 +109,10 @@ private fun DrawerItem(
     onAddToDock: (AppEntry) -> Unit,
     onRemoveFromDock: (AppEntry) -> Unit,
     onAppInfo: (AppEntry) -> Unit,
+    mapShortcut: Boolean = false,
+    onToggleMapShortcut: ((AppEntry) -> Unit)? = null,
+    boxApp: Boolean = false,
+    onSetBoxApp: ((AppEntry?) -> Unit)? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
     Box {
@@ -128,6 +142,24 @@ private fun DrawerItem(
                     if (docked) onRemoveFromDock(app) else onAddToDock(app)
                 },
             )
+            if (onToggleMapShortcut != null) {
+                DropdownMenuItem(
+                    text = { Text(if (mapShortcut) "Remove from map shortcuts" else "Add to map shortcuts") },
+                    onClick = {
+                        menu = false
+                        onToggleMapShortcut(app)
+                    },
+                )
+            }
+            if (onSetBoxApp != null) {
+                DropdownMenuItem(
+                    text = { Text(if (boxApp) "Stop showing in the map box" else "Show in the map box (swap with the map)") },
+                    onClick = {
+                        menu = false
+                        onSetBoxApp(if (boxApp) null else app)
+                    },
+                )
+            }
             DropdownMenuItem(
                 text = { Text("App info") },
                 onClick = {

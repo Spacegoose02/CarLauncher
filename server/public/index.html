@@ -420,7 +420,10 @@ function renderLayout(body) {
     el('div', { class: 'row' }, el('h2', { style: 'margin-right:auto' }, 'Preview'), items.themes.length > 0 && el('label', {}, 'with theme'), items.themes.length > 0 && themePick),
     preview(L),
     el('h2', {}, 'Columns, rows and modules'),
-    el('p', { style: 'color:var(--muted);font-size:13px;margin-top:-4px' }, 'Width and height are shares: a column at 0.6 next to one at 0.4 gets 60% of the screen. The dock always sits along the bottom. When the launcher is half of split-screen it drops the map and stacks everything in one column.'),
+    el('p', { style: 'color:var(--muted);font-size:13px;margin-top:-4px' }, 'Width and height are shares: a column at 0.6 next to one at 0.4 gets 60% of the screen. When the launcher is half of split-screen it drops the map, stacks everything in one column and keeps the dock along the bottom.'),
+    el('div', { class: 'row' }, el('label', {}, 'Bars around the cards'), el('select', { onchange: (e) => { if (e.target.value === 'DOCK') delete L.frame; else L.frame = e.target.value; syncJson(); } },
+      [['DOCK', 'Dock along the bottom'], ['TOP_BAR', 'Top bar and dock'], ['SIDE_DOCK', 'Top bar and side dock']]
+        .map(([v, t]) => el('option', { value: v, selected: (L.frame || 'DOCK') === v }, t)))),
     cols,
   );
 }

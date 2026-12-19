@@ -172,6 +172,14 @@ class SettingsRepository(context: Context) {
         val CAR_NAME = stringPreferencesKey("car_name")
         val OBD_ALERTS = booleanPreferencesKey("obd_spoken_alerts")
         val AI_KEY = stringPreferencesKey("ai_api_key")
+        val GLASS_MAP = booleanPreferencesKey("glass_over_map")
+        val PROJECTION_BUTTONS = booleanPreferencesKey("projection_buttons")
+        val ANDROID_AUTO_APP = stringPreferencesKey("android_auto_app")
+        val CARPLAY_APP = stringPreferencesKey("carplay_app")
+        val MAP_SHORTCUTS = stringPreferencesKey("map_shortcuts")
+        val MAP_TRAY_OPEN = booleanPreferencesKey("map_tray_open")
+        val BOX_APP = stringPreferencesKey("box_app")
+        val BOX_APP_AT_START = booleanPreferencesKey("box_app_at_start")
     }
 
     private fun read(p: Preferences): LauncherSettings {
@@ -223,6 +231,14 @@ class SettingsRepository(context: Context) {
             carName = p[Keys.CAR_NAME] ?: d.carName,
             obdSpokenAlerts = p[Keys.OBD_ALERTS] ?: d.obdSpokenAlerts,
             aiApiKey = p[Keys.AI_KEY] ?: d.aiApiKey,
+            glassOverMap = p[Keys.GLASS_MAP] ?: d.glassOverMap,
+            projectionButtons = p[Keys.PROJECTION_BUTTONS] ?: d.projectionButtons,
+            androidAutoApp = p[Keys.ANDROID_AUTO_APP] ?: d.androidAutoApp,
+            carPlayApp = p[Keys.CARPLAY_APP] ?: d.carPlayApp,
+            mapShortcuts = p[Keys.MAP_SHORTCUTS]?.split('\n')?.filter { it.isNotBlank() } ?: d.mapShortcuts,
+            mapTrayOpen = p[Keys.MAP_TRAY_OPEN] ?: d.mapTrayOpen,
+            boxApp = p[Keys.BOX_APP] ?: d.boxApp,
+            boxAppAtStart = p[Keys.BOX_APP_AT_START] ?: d.boxAppAtStart,
         )
     }
 
@@ -272,6 +288,14 @@ class SettingsRepository(context: Context) {
         p[Keys.CAR_NAME] = s.carName
         p[Keys.OBD_ALERTS] = s.obdSpokenAlerts
         p[Keys.AI_KEY] = s.aiApiKey
+        p[Keys.GLASS_MAP] = s.glassOverMap
+        p[Keys.PROJECTION_BUTTONS] = s.projectionButtons
+        p[Keys.ANDROID_AUTO_APP] = s.androidAutoApp
+        p[Keys.CARPLAY_APP] = s.carPlayApp
+        p[Keys.MAP_SHORTCUTS] = s.mapShortcuts.joinToString("\n")
+        p[Keys.MAP_TRAY_OPEN] = s.mapTrayOpen
+        p[Keys.BOX_APP] = s.boxApp
+        p[Keys.BOX_APP_AT_START] = s.boxAppAtStart
         val dock = s.dockApps
         if (dock == null) p.remove(Keys.DOCK) else p[Keys.DOCK] = dock.joinToString("\n")
     }

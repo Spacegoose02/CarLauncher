@@ -87,6 +87,17 @@ class DocScreenshots {
     }
 
     @Test
+    fun dashboardWide() = shoot("dashboard-wide") {
+        DocDashboard(DocScene(layout = DashboardLayout.Wide))
+    }
+
+    @Test
+    @Config(qualifiers = ATOTO_S8)
+    fun dashboardCockpit() = shoot("dashboard-cockpit") {
+        DocDashboard(DocScene(layout = DashboardLayout.Cockpit, settings = LauncherSettings(speedUnit = com.spacegoose.carlauncher.vehicle.SpeedUnit.KMH)))
+    }
+
+    @Test
     fun dashboardNavigating() = shoot("dashboard-navigating") {
         DocDashboard(
             DocScene(

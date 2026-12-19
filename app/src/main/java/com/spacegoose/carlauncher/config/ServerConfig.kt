@@ -40,7 +40,7 @@ data class ServerConfig(
     fun toJson(): String = json.encodeToString(serializer(), this)
 
     companion object {
-        private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; coerceInputValues = true }
 
         /**
          * Reads the server's `/api/config` answer. Each layout and theme is read on its own, so one the

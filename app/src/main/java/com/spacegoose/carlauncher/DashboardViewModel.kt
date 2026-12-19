@@ -189,6 +189,89 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
     /** The map pane's bounds in screen pixels, for the floating-window fallback. */
     var mapPaneBounds: Rect? = null
 
+    /** The map fills the dashboard; the cards are put away until it is turned off. */
+    var mapOnly by mutableStateOf(false)
+
+    /** The map box holds the other app picked for it ([LauncherSettings.boxApp]) rather than the map app. */
+    var boxShowsApp by mutableStateOf(false)
+
+    /** The map shortcut apps, in their saved order. */
+    val mapShortcuts: StateFlow<List<AppEntry>> = combine(settings, apps) { s, list ->
+        s.mapShortcuts.mapNotNull { k -> list.firstOrNull { it.key == k } }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** The Android Auto and CarPlay buttons, with the installed app each one opens. */
+    val projectionButtons: StateFlow<List<com.spacegoose.carlauncher.ui.ProjectionButton>> = combine(settings, apps) { s, list ->
+        if (!s.projectionButtons) return@combine emptyList()
+        val installed = list.map { com.spacegoose.carlauncher.projection.InstalledApp(it.packageName, it.label) }
+        com.spacegoose.carlauncher.projection.ProjectionKind.entries.map { kind ->
+            val pkg = com.spacegoose.carlauncher.projection.Projection.pick(kind, projectionChoice(s, kind), installed)
+            com.spacegoose.carlauncher.ui.ProjectionButton(kind, pkg?.let { p -> list.firstOrNull { it.packageName == p }?.label })
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private fun projectionChoice(s: LauncherSettings, kind: com.spacegoose.carlauncher.projection.ProjectionKind) = when (kind) {
+        com.spacegoose.carlauncher.projection.ProjectionKind.ANDROID_AUTO -> s.androidAutoApp
+        com.spacegoose.carlauncher.projection.ProjectionKind.CARPLAY -> s.carPlayApp
+    }
+
+    /** The installed apps that can be picked for a projection button. */
+    fun projectionCandidates(kind: com.spacegoose.carlauncher.projection.ProjectionKind): List<AppEntry> {
+        val list = apps.value
+        val found = com.spacegoose.carlauncher.projection.Projection.candidates(
+            kind, list.map { com.spacegoose.carlauncher.projection.InstalledApp(it.packageName, it.label) },
+        )
+        return found.mapNotNull { f -> list.firstOrNull { it.packageName == f.packageName } }
+    }
+
+    /**
+     * Opens the phone projection app for [kind] full screen. Its music then plays through the phone, and the media
+     * card follows it (see [com.spacegoose.carlauncher.media.chooseMediaSource]). With no such app installed, the
+     * app store opens on a search for one.
+     */
+    fun openProjection(context: Context, kind: com.spacegoose.carlauncher.projection.ProjectionKind) {
+        val s = settings.value
+        val installed = apps.value.map { com.spacegoose.carlauncher.projection.InstalledApp(it.packageName, it.label) }
+        val pkg = com.spacegoose.carlauncher.projection.Projection.pick(kind, projectionChoice(s, kind), installed)
+        val entry = pkg?.let { p -> apps.value.firstOrNull { it.packageName == p } }
+        if (entry != null) {
+            graph.apps.launch(context, entry)
+            return
+        }
+        val query = android.net.Uri.encode(com.spacegoose.carlauncher.projection.Projection.storeQuery(kind))
+        openFirst(
+            context,
+            listOf(
+                Intent(Intent.ACTION_VIEW, android.net.Uri.parse("market://search?q=$query")),
+                Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://play.google.com/store/search?q=$query&c=apps")),
+            ),
+        )
+    }
+
+    fun isMapShortcut(entry: AppEntry): Boolean = entry.key in settings.value.mapShortcuts
+
+    fun toggleMapShortcut(entry: AppEntry) = updateSettings { s ->
+        if (entry.key in s.mapShortcuts) s.copy(mapShortcuts = s.mapShortcuts - entry.key)
+        else s.copy(mapShortcuts = (s.mapShortcuts + entry.key).take(LauncherSettings.MAX_MAP_SHORTCUTS))
+    }
+
+    /** Picks [entry] as the app that can take the map box's place, or clears it with null. */
+    fun setBoxApp(entry: AppEntry?) {
+        if (entry == null) boxShowsApp = false
+        updateSettings { it.copy(boxApp = entry?.key ?: "", boxAppAtStart = if (entry == null) false else it.boxAppAtStart) }
+    }
+
+    /** The app picked for the map box, when it is installed. */
+    fun boxAppEntry(s: LauncherSettings = settings.value): AppEntry? =
+        s.boxApp.takeIf { it.isNotBlank() }?.let { k -> apps.value.firstOrNull { it.key == k } }
+
+    /** Swaps what floats in the map box: the map app, or the other app picked for it. */
+    fun swapBox(activity: ComponentActivity) {
+        if (boxAppEntry() == null) return
+        boxShowsApp = !boxShowsApp
+        openMap(activity)
+    }
+
     private val packageReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             viewModelScope.launch { graph.apps.refresh() }
@@ -476,8 +559,10 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val s = loadedSettings()
             if (carStart && s.resumeMusicOnCarStart) resumeMusic()
-            if (s.autoLaunchMap) {
+            val boxAppFirst = s.boxAppAtStart && s.boxApp.isNotBlank()
+            if (s.autoLaunchMap || boxAppFirst) {
                 delay(AUTO_LAUNCH_DELAY_MS)
+                boxShowsApp = boxAppFirst
                 if (!activity.isDestroyed) openMap(activity)
             }
         }
@@ -499,7 +584,9 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
     private data class SportsQuery(val url: String, val key: String, val teams: List<String>)
 
     private fun showing(type: WidgetType) = combine(settings, serverConfig) { s, c ->
-        DashboardLayout.resolve(s.layoutId, c.layouts).contains(type)
+        val layout = DashboardLayout.resolve(s.layoutId, c.layouts, DashboardLayout.parseCustom(s.customLayoutJson))
+        // The top bar shows the weather too.
+        layout.contains(type) || (type == WidgetType.WEATHER && layout.frame.hasTopBar)
     }
 
     private fun startIntegrations() {
@@ -721,14 +808,25 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { graph.settings.update(transform) }
     }
 
+    /** Opens what belongs in the map box: the map app, or the other app picked for the box while it is swapped in. */
     fun openMap(activity: ComponentActivity) {
         val s = settings.value
-        val outcome = graph.maps.launch(activity, s.mapApp, s.mapLaunchMode, mapPaneBounds, s.freeformKnownBroken, s.floatingMapShrink)
+        val boxApp = boxAppEntry(s)?.takeIf { boxShowsApp }
+        val outcome = if (boxApp != null) {
+            val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(boxApp.component)
+            graph.maps.launchApp(
+                activity, intent, boxApp.packageName, boxApp.label,
+                s.mapLaunchMode, mapPaneBounds, s.freeformKnownBroken, s.floatingMapShrink,
+            )
+        } else {
+            graph.maps.launch(activity, s.mapApp, s.mapLaunchMode, mapPaneBounds, s.freeformKnownBroken, s.floatingMapShrink)
+        }
         mapStatus = outcome.message
         val strategy = outcome.strategy ?: return
+        val label = boxApp?.label ?: s.mapApp.label
         viewModelScope.launch {
             delay(VERIFY_DELAY_MS)
-            verifyMapLaunch(activity, strategy, s)
+            verifyMapLaunch(activity, strategy, s, label)
         }
     }
 
@@ -736,9 +834,8 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
      * Android doesn't say whether a window mode was honoured, so look at the result: a floating window
      * leaves the dashboard visible, split-screen puts it in multi-window, and full screen hides it.
      */
-    private fun verifyMapLaunch(activity: ComponentActivity, strategy: LaunchStrategy, s: LauncherSettings) {
+    private fun verifyMapLaunch(activity: ComponentActivity, strategy: LaunchStrategy, s: LauncherSettings, label: String) {
         if (activity.isDestroyed) return
-        val label = s.mapApp.label
         val dashboardVisible = activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
         when (strategy) {
             LaunchStrategy.FREEFORM -> if (dashboardVisible) {

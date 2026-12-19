@@ -119,6 +119,11 @@ fun SettingsPanel(
     onListBackups: suspend () -> Result<List<com.spacegoose.carlauncher.config.BackupInfo>> = { Result.success(emptyList()) },
     onRestoreBackup: (String) -> Unit = {},
     car: CarSettingsHooks = CarSettingsHooks(),
+    /** The installed apps each phone projection button can open. */
+    projectionCandidates: (com.spacegoose.carlauncher.projection.ProjectionKind) -> List<com.spacegoose.carlauncher.apps.AppEntry> = { emptyList() },
+    /** The app picked to swap with the map in the map box, or null. */
+    boxAppLabel: String? = null,
+    onClearBoxApp: () -> Unit = {},
 ) {
     val context = LocalContext.current
     fun open(action: String) = context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -159,6 +164,17 @@ fun SettingsPanel(
                     Text("Edit dashboard on screen")
                 }
                 Hint("Move, resize, add and remove cards, and add pages you swipe between. You can also long-press an empty part of the dock.")
+                val current = DashboardLayout.resolve(settings.layoutId, serverConfig.layouts, custom)
+                Choice("Bars around the cards", com.spacegoose.carlauncher.layout.LayoutFrame.entries, current.frame, { it.label }) { v ->
+                    // Built-in layouts can't change, so a different frame saves the layout as your own.
+                    if (v != current.frame) onChange {
+                        it.copy(
+                            layoutId = DashboardLayout.CUSTOM_ID,
+                            customLayoutJson = current.copy(id = DashboardLayout.CUSTOM_ID, name = "My dashboard", frame = v).toJson(),
+                        )
+                    }
+                }
+                Hint("The top bar shows the time, speed, fuel (with an OBD-II adapter) and weather. The side dock puts your apps down the left edge, leaving more height for the map.")
                 Section("Map")
                 Choice("Map app", MapApp.entries, settings.mapApp, { it.label }) { v -> onChange { it.copy(mapApp = v) } }
                 Choice("The map box shows", MapPaneContent.entries, settings.mapPaneContent, { it.label }) { v ->
@@ -197,6 +213,42 @@ fun SettingsPanel(
                             "\"Car Launcher split-screen helper\" in Accessibility to allow it."
                     )
                     if (!running) Action("Open Accessibility settings") { open(Settings.ACTION_ACCESSIBILITY_SETTINGS) }
+                }
+                Toggle("Android Auto and CarPlay buttons on the map", settings.projectionButtons) { v ->
+                    onChange { it.copy(projectionButtons = v) }
+                }
+                if (settings.projectionButtons) {
+                    for (kind in com.spacegoose.carlauncher.projection.ProjectionKind.entries) {
+                        val options = remember(kind) { projectionCandidates(kind) }
+                        val chosen = when (kind) {
+                            com.spacegoose.carlauncher.projection.ProjectionKind.ANDROID_AUTO -> settings.androidAutoApp
+                            com.spacegoose.carlauncher.projection.ProjectionKind.CARPLAY -> settings.carPlayApp
+                        }
+                        if (options.size > 1) {
+                            Choice(
+                                "${kind.label} opens",
+                                listOf<String?>(null) + options.map { it.packageName },
+                                chosen.takeIf { c -> options.any { it.packageName == c } },
+                                { pkg -> pkg?.let { p -> options.firstOrNull { it.packageName == p }?.label } ?: "Automatic" },
+                            ) { v ->
+                                onChange {
+                                    when (kind) {
+                                        com.spacegoose.carlauncher.projection.ProjectionKind.ANDROID_AUTO -> it.copy(androidAutoApp = v ?: "")
+                                        com.spacegoose.carlauncher.projection.ProjectionKind.CARPLAY -> it.copy(carPlayApp = v ?: "")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Hint("They open ZLink, AutoKit, Open Headunit or a similar app on this head unit, and the music card follows the phone while it plays.")
+                }
+                Text("Map shortcuts and the map box", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
+                Hint("Long-press any app in All apps to add it to the fold-away shortcuts over the map, or to show it in the map box with a button to swap it with the map.")
+                if (boxAppLabel != null) {
+                    Toggle("Open $boxAppLabel in the map box when the car starts", settings.boxAppAtStart) { v ->
+                        onChange { it.copy(boxAppAtStart = v) }
+                    }
+                    Action("Stop showing $boxAppLabel in the map box", onClearBoxApp)
                 }
                 if (settings.mapPaneContent == MapPaneContent.OPEN_MAP) MapExtrasSettingsSection()
                 if (settings.mapPaneContent == MapPaneContent.VIDEO) VideoSettingsSection()
@@ -296,6 +348,9 @@ fun SettingsPanel(
                 if (serverTheme == null) {
                     Choice("Theme", ThemeMode.entries, settings.themeMode, { it.label }) { v -> onChange { it.copy(themeMode = v) } }
                     AccentPicker(settings.accent) { v -> onChange { it.copy(accent = v) } }
+                }
+                Toggle("Glass over the map (the map fills the screen behind see-through cards)", settings.glassOverMap) { v ->
+                    onChange { it.copy(glassOverMap = v) }
                 }
                 Toggle("Colours follow the music (album art tints the launcher)", settings.musicColors) { v ->
                     onChange { it.copy(musicColors = v) }

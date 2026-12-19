@@ -37,4 +37,23 @@ class MediaSelectionTest {
         assertEquals("spotify", pick(MediaSourcePreference.ANY_APP, wlPaused, podcastPaused, spotifyPlaying))
         assertEquals("wavelength", pick(MediaSourcePreference.ANY_APP, wlPlaying, podcastPaused))
     }
+
+    private val zlinkPlaying = S("zlink", true)
+    private val zlinkPaused = S("zlink", false)
+
+    private fun pickWithProjection(pref: MediaSourcePreference, wl: S?, vararg others: S) =
+        chooseMediaSource(pref, wl, others.toList(), isProjection = { it.name == "zlink" }) { it.playing }?.name
+
+    @Test fun `a playing phone projection wins over playing wavelength`() {
+        assertEquals("zlink", pickWithProjection(MediaSourcePreference.WAVELENGTH_FIRST, wlPlaying, spotifyPlaying, zlinkPlaying))
+        assertEquals("zlink", pickWithProjection(MediaSourcePreference.ANY_APP, wlPlaying, spotifyPlaying, zlinkPlaying))
+    }
+
+    @Test fun `wavelength only ignores phone projection`() {
+        assertEquals("wavelength", pickWithProjection(MediaSourcePreference.WAVELENGTH_ONLY, wlPaused, zlinkPlaying))
+    }
+
+    @Test fun `a paused phone projection does not take over`() {
+        assertEquals("wavelength", pickWithProjection(MediaSourcePreference.WAVELENGTH_FIRST, wlPlaying, zlinkPaused))
+    }
 }

@@ -18,6 +18,25 @@ enum class WidgetType {
     MAINTENANCE,
     /** A photo of the car with its name, speed, odometer, next maintenance, fuel and battery. */
     MY_CAR,
+    /** A tall player: round album art with the song's progress as a ring around it, then big controls. */
+    PLAYER,
+    /** A cockpit-style dial speedometer with tick marks and a needle, and rpm when an OBD-II adapter is set up. */
+    GAUGE,
+}
+
+/**
+ * What frames the cards: the dock along the bottom (the classic look), a slim top bar (time, speed, fuel,
+ * weather) over the cards with the dock still along the bottom, or the top bar with the apps in a side dock on
+ * the left, which leaves the most height for the map.
+ */
+@Serializable
+enum class LayoutFrame(val label: String) {
+    DOCK("Dock along the bottom"),
+    TOP_BAR("Top bar and dock"),
+    SIDE_DOCK("Top bar and side dock"),
+    ;
+
+    val hasTopBar: Boolean get() = this != DOCK
 }
 
 @Serializable
@@ -45,6 +64,8 @@ data class DashboardLayout(
     val columns: List<LayoutColumn>,
     /** Pages after the first, swiped to sideways. */
     val pages: List<LayoutPage> = emptyList(),
+    /** The bars around the cards. */
+    val frame: LayoutFrame = LayoutFrame.DOCK,
 ) {
 
     val hasMap: Boolean get() = contains(WidgetType.MAP)
@@ -125,7 +146,7 @@ data class DashboardLayout(
     fun toJson(): String = json.encodeToString(this)
 
     companion object {
-        private val json = Json { ignoreUnknownKeys = true; prettyPrint = true; encodeDefaults = true }
+        private val json = Json { ignoreUnknownKeys = true; prettyPrint = true; encodeDefaults = true; coerceInputValues = true }
 
         fun fromJson(text: String): DashboardLayout = json.decodeFromString(serializer(), text)
 
@@ -204,7 +225,37 @@ data class DashboardLayout(
             ),
         )
 
-        val BuiltIn = listOf(MapRight, MapLeft, NoMap, MapWithInfo, WideShort)
+        /**
+         * The map gets most of the screen: a slim top bar, the apps in a dock down the left side, and one tall
+         * player card beside the map.
+         */
+        val Wide = DashboardLayout(
+            "wide", "Wide (side dock, big map)",
+            listOf(
+                LayoutColumn(listOf(WidgetRow(listOf(WidgetType.PLAYER))), weight = 0.32f),
+                LayoutColumn(listOf(WidgetRow(listOf(WidgetType.MAP))), weight = 0.68f),
+            ),
+            frame = LayoutFrame.SIDE_DOCK,
+        )
+
+        /** A dial speedometer and the car's numbers on the left, the map in the middle, the player on the right. */
+        val Cockpit = DashboardLayout(
+            "cockpit", "Cockpit (dial speedometer)",
+            listOf(
+                LayoutColumn(
+                    listOf(
+                        WidgetRow(listOf(WidgetType.GAUGE), weight = 1.7f),
+                        WidgetRow(listOf(WidgetType.TRIP), weight = 1f),
+                    ),
+                    weight = 0.3f,
+                ),
+                LayoutColumn(listOf(WidgetRow(listOf(WidgetType.MAP))), weight = 0.41f),
+                LayoutColumn(listOf(WidgetRow(listOf(WidgetType.PLAYER))), weight = 0.29f),
+            ),
+            frame = LayoutFrame.TOP_BAR,
+        )
+
+        val BuiltIn = listOf(MapRight, MapLeft, NoMap, MapWithInfo, WideShort, Wide, Cockpit)
         const val DEFAULT_ID = "map_right"
         /** The layout made by editing the dashboard on screen. */
         const val CUSTOM_ID = "custom"
