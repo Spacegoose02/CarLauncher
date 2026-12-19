@@ -1,6 +1,7 @@
 package com.spacegoose.carlauncher
 
 import com.spacegoose.carlauncher.layout.DashboardLayout
+import com.spacegoose.carlauncher.layout.LayoutFrame
 import com.spacegoose.carlauncher.layout.WidgetType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -41,5 +42,26 @@ class DashboardLayoutTest {
 
     @Test fun unknownIdFallsBack() {
         assertEquals(DashboardLayout.MapRight, DashboardLayout.byId("nope"))
+    }
+
+    @Test fun frameDefaultsToTheDockForOldLayouts() {
+        val old = """{"id":"x","name":"X","columns":[{"rows":[{"widgets":["MAP"]}]}]}"""
+        assertEquals(LayoutFrame.DOCK, DashboardLayout.fromJson(old).frame)
+    }
+
+    @Test fun anUnknownFrameFallsBackToTheDock() {
+        val newer = """{"id":"x","name":"X","frame":"HOVER_BAR","columns":[{"rows":[{"widgets":["MAP"]}]}]}"""
+        assertEquals(LayoutFrame.DOCK, DashboardLayout.fromJson(newer).frame)
+    }
+
+    @Test fun wideAndCockpitHaveTheirBars() {
+        assertEquals(LayoutFrame.SIDE_DOCK, DashboardLayout.Wide.frame)
+        assertTrue(DashboardLayout.Cockpit.frame.hasTopBar)
+        assertTrue(DashboardLayout.Cockpit.contains(WidgetType.GAUGE))
+    }
+
+    @Test fun editingKeepsTheFrame() {
+        val edited = com.spacegoose.carlauncher.layout.LayoutEditor.addPage(DashboardLayout.Wide)
+        assertEquals(LayoutFrame.SIDE_DOCK, edited.frame)
     }
 }

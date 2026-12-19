@@ -219,7 +219,11 @@ class MediaRepository(context: Context) {
     private fun recompute() {
         val wl = wavelength?.controller?.let { c -> snapshot(c)?.let { c to it } }
         val rest = others.mapNotNull { t -> snapshot(t.controller)?.let { t.controller to it } }
-        val chosen = chooseMediaSource(preference, wl, rest) { it.second.isPlaying }
+        val chosen = chooseMediaSource(
+            preference, wl, rest,
+            isPlaying = { it.second.isPlaying },
+            isProjection = { isProjection(it.second.packageName, it.second.appLabel) },
+        )
         current = chosen?.first ?: wavelength?.controller
         _nowPlaying.value = chosen?.second
     }
@@ -274,6 +278,11 @@ class MediaRepository(context: Context) {
         if (uris.isNotEmpty()) artLoader.load(uris) { recompute() }
         return null
     }
+
+    private fun isProjection(pkg: String, label: String): Boolean =
+        com.spacegoose.carlauncher.projection.Projection.kindsOf(
+            com.spacegoose.carlauncher.projection.InstalledApp(pkg, label),
+        ).isNotEmpty()
 
     private fun appLabel(pkg: String): String = try {
         val pm = appContext.packageManager

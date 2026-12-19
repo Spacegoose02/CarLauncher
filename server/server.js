@@ -36,7 +36,12 @@ const BUILTIN_MODULES = [
   { type: 'SPORTS', label: 'Sports scores', description: 'Live, next and last games for your teams' },
   { type: 'PHONE', label: 'Phone', description: 'Favourite contacts to call with one tap, and a keypad' },
   { type: 'CAR_DATA', label: 'Car data (OBD-II)', description: 'Rpm, coolant, fuel and battery from a Bluetooth adapter' },
+  { type: 'TRIP', label: 'Trip', description: 'Distance, time, average and top speed for the trip so far' },
+  { type: 'PLAYER', label: 'Tall player', description: 'Round album art with a progress ring, for a tall column' },
+  { type: 'GAUGE', label: 'Dial speedometer', description: 'A cockpit dial with a needle, and rpm with an OBD-II adapter' },
 ];
+/** The bars around the cards: the dock along the bottom, a top bar with that dock, or a top bar and a side dock. */
+const FRAMES = ['DOCK', 'TOP_BAR', 'SIDE_DOCK'];
 const MODULE_RE = /^[A-Z][A-Z0-9_]{1,39}$/;
 const THEME_COLORS = ['accent', 'onAccent', 'background', 'surface', 'surfaceVariant', 'text', 'textSecondary'];
 const ID_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
@@ -122,8 +127,9 @@ function validateLayout(o, id) {
       errors.push(m.maxPerLayout === 1 ? `only one ${m.label.toLowerCase()} per layout` : `at most ${m.maxPerLayout} × ${m.label} per layout`);
     }
   }
+  if (o.frame !== undefined && !FRAMES.includes(o.frame)) errors.push(`frame must be one of ${FRAMES.join(', ')}`);
   if (errors.length) throw new ValidationError(errors);
-  return { id, name: o.name.trim(), columns };
+  return { id, name: o.name.trim(), columns, ...(o.frame && o.frame !== 'DOCK' ? { frame: o.frame } : {}) };
 }
 
 function validateTheme(o, id) {

@@ -66,6 +66,18 @@ or a USB stick; sub-folders one level down count too). They play in order, with 
 mute buttons. Whenever the car is moving the video stops and the picture goes away; it carries on once you're
 parked. With the sound off, your music keeps playing.
 
+### Over the map
+
+- A **tray down the left edge** of the map box holds the **Android Auto** and **CarPlay** buttons and your map
+  shortcuts; the arrow folds it away to a small tab. The buttons open ZLink, AutoKit, Open Headunit or a similar
+  app found on the head unit (pick one under **Settings → Map** when there are several). While the phone plays
+  music through one of them, the music card follows it.
+- **Map only** (top corner) puts the cards away so the map fills the dashboard; tap it again to bring them back.
+- **Any app in the map box**: long-press an app in All apps and pick **Show in the map box**. A **Show …** button on
+  the map box then swaps that app with the map, and **Settings → Map** can open it there when the car starts.
+- **Add to map shortcuts** in the same menu puts the app on the tray.
+- **Glass over the map** (**Settings → Look**) makes the map fill the whole screen behind see-through cards.
+
 When the launcher is one half of a split screen, it drops the map and stacks its cards in one column, so Waze
 gets the other half:
 
@@ -162,8 +174,18 @@ Any Bluetooth (classic) ELM327 adapter works. Pair it in Android's Bluetooth set
 
 ### Layouts
 
-Built in: **Map on the right** (default), **Map on the left**, **No map**, **Map with weather and scores**, and
-**Wide screen (Atoto S8)**. More can come from the [config server](#config-server-layouts-themes-backups).
+Built in: **Map on the right** (default), **Map on the left**, **No map**, **Map with weather and scores**,
+**Wide screen (Atoto S8)**, **Wide** and **Cockpit**. More can come from the [config server](#config-server-layouts-themes-backups).
+
+**Wide** gives the map most of the screen: a slim top bar (time, date, speed, fuel from an OBD-II adapter, weather,
+quick controls and settings), your apps in a dock down the left side, and a tall player whose album art sits in a
+ring that fills as the song plays. **Cockpit** has the top bar too, with a dial speedometer and the trip on the left,
+the map in the middle and the tall player on the right. **Settings → Layout → Bars around the cards** puts the top bar
+or the side dock on any layout.
+
+![The Wide layout: top bar, side dock, tall player with a progress ring, and the map with the Android Auto and CarPlay tray](docs/screenshots/dashboard-wide.png)
+
+![The Cockpit layout at 1280x720: a dial speedometer and trip on the left, the map in the middle, the tall player on the right](docs/screenshots/dashboard-cockpit.png)
 
 ### Edit the dashboard on screen
 

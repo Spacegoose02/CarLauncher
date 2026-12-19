@@ -61,6 +61,13 @@ test('bad layouts are refused with reasons', async () => {
   assert.ok(err.errors.some((e) => e.includes('one map')));
 });
 
+test('a layout keeps its frame, and an unknown frame is refused', () => {
+  const wide = { name: 'Wide', frame: 'SIDE_DOCK', columns: [{ rows: [{ widgets: ['PLAYER'] }] }, { rows: [{ widgets: ['MAP'] }] }] };
+  assert.strictEqual(validateLayout(wide, 'wide').frame, 'SIDE_DOCK');
+  assert.strictEqual(validateLayout({ ...wide, frame: 'DOCK' }, 'wide').frame, undefined);
+  assert.throws(() => validateLayout({ ...wide, frame: 'HOVER' }, 'wide'), (e) => e.errors.some((m) => m.includes('frame')));
+});
+
 test('themes are validated and colours upper-cased', async () => {
   const theme = { name: 'Red', dark: true, colors: { accent: '#ff0000', onAccent: '#000000', background: '#000000', surface: '#111111', surfaceVariant: '#222222', text: '#FFFFFF', textSecondary: '#AAAAAA' } };
   const res = await fetch(`${base}/api/themes/red`, { method: 'PUT', body: JSON.stringify(theme), headers: auth });

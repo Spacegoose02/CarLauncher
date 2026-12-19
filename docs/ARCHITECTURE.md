@@ -21,6 +21,7 @@ daynight/   SunPosition (pure: sun elevation, so ThemeMode.AUTO_SUN goes dark at
 phone/      ContactsRepository: favourite/frequent contacts, calling, finding the dialer or BT phone app
 automation/ CarStart (boot, screen-on after a long sleep, power back: bring the dashboard up), CarStartRules (pure)
 apps/       AppRepository: installed apps, icons, launching
+projection/ Projection (pure: which installed app the Android Auto and CarPlay buttons open)
 integrations/  Self-hosted services: Http (GET + Bearer key), ImageCache (team logos),
             weather/ (Weather Scout GET /api/connect/widget), sports/ (Stat Scraps GET /api/account/teams with
             a feed key, or GET /api/ha/scorecards?items=cfb:259,... without one). Parsing is pure (Scores, WeatherNow).
@@ -82,5 +83,9 @@ Wavelength also has a `NowPlayingWidget` app widget. `WavelengthWidgetHost` host
   dashboard is on screen and the chosen layout shows the module (weather every 10 minutes at the car's GPS
   position, scores every 45 seconds while a game is live and every 5 minutes otherwise). The last reading is
   cached in `files/`, so the cards aren't empty in a car with no signal.
+- **Frames**: `DashboardLayout.frame` puts a `TopBar` over the cards and, for `SIDE_DOCK`, a `SideDock` in place of
+  the bottom dock. Narrow windows always use the bottom dock. **Glass over the map** draws the map module full screen
+  behind the cards (`LocalGlassAlpha` makes them see-through); the map's column is then a clear gap that still
+  reports its bounds, so the floating map app lands there. `MapBoxControls` draws the tray, Map only and the swap.
 - **Profile sync**: everything user-facing is in the one `launcher_settings` DataStore, so export and
   import cover the whole profile.

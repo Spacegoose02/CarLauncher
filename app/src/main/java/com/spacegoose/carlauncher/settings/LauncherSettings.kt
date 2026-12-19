@@ -124,10 +124,27 @@ data class LauncherSettings(
     val effects: EffectsLevel = EffectsLevel.AUTO,
     /** Remember where the car was left and show it on the map. */
     val rememberParking: Boolean = true,
+    /** The map fills the whole screen behind see-through glass cards. */
+    val glassOverMap: Boolean = false,
+    /** Android Auto and CarPlay buttons on the map box. */
+    val projectionButtons: Boolean = true,
+    /** The app the Android Auto button opens, by package name; empty picks an installed one by itself. */
+    val androidAutoApp: String = "",
+    /** The app the CarPlay button opens, by package name; empty picks an installed one by itself. */
+    val carPlayApp: String = "",
+    /** Apps on the fold-away shortcut tray over the map, as flattened component names. */
+    val mapShortcuts: List<String> = emptyList(),
+    /** The shortcut tray over the map is folded out (false: folded away to a small tab). */
+    val mapTrayOpen: Boolean = true,
+    /** Another app that can float in the map box instead of the map app, as a flattened component name; empty for none. */
+    val boxApp: String = "",
+    /** At start, the map box opens [boxApp] rather than the map app. */
+    val boxAppAtStart: Boolean = false,
 ) {
     companion object {
         const val NO_WIDGET = -1
         const val MAX_DOCK_APPS = 8
+        const val MAX_MAP_SHORTCUTS = 6
         const val DEFAULT_WEATHER_SERVER = "https://wx.sgiu.net"
         const val DEFAULT_SPORTS_SERVER = "https://scores.sgiu.net"
         /** Virginia Tech football, Stat Scraps' own default team. */

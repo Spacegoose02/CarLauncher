@@ -41,15 +41,38 @@ class MapLauncher {
         paneBounds: Rect?,
         freeformKnownBroken: Boolean = false,
         shrinkPercent: Int = 0,
+    ): LaunchOutcome = launchApp(
+        activity,
+        activity.packageManager.getLaunchIntentForPackage(app.packageName),
+        app.packageName,
+        app.label,
+        mode,
+        paneBounds,
+        freeformKnownBroken,
+        shrinkPercent,
+    )
+
+    /**
+     * Opens any app the way the map app opens: floating in the map box, in split-screen or full screen. [intent]
+     * is its launch intent, or null when it isn't installed (the app store opens instead).
+     */
+    fun launchApp(
+        activity: Activity,
+        intent: Intent?,
+        packageName: String,
+        label: String,
+        mode: MapLaunchMode,
+        paneBounds: Rect?,
+        freeformKnownBroken: Boolean = false,
+        shrinkPercent: Int = 0,
     ): LaunchOutcome {
-        val intent = activity.packageManager.getLaunchIntentForPackage(app.packageName)
-            ?: return openStore(activity, app)
+        if (intent == null) return openStore(activity, packageName, label)
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
         return when (val strategy = MapLaunchPlanner.plan(mode, capabilities(activity, freeformKnownBroken))) {
             LaunchStrategy.LAUNCH_ADJACENT -> {
                 start(activity, intent.addFlags(Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT))
-                LaunchOutcome(strategy, "Opened ${app.label} in split-screen.")
+                LaunchOutcome(strategy, "Opened $label in split-screen.")
             }
 
             LaunchStrategy.ENTER_SPLIT_THEN_ADJACENT -> {
@@ -58,11 +81,11 @@ class MapLauncher {
                     activity.window.decorView.postDelayed({
                         start(activity, intent.addFlags(Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT))
                     }, SPLIT_SETTLE_DELAY_MS)
-                    LaunchOutcome(strategy, "Entering split-screen, then opening ${app.label} beside the dashboard.")
+                    LaunchOutcome(strategy, "Entering split-screen, then opening $label beside the dashboard.")
                 } else {
                     HomeActivity.suppressForwardUntil = 0L
                     start(activity, intent)
-                    LaunchOutcome(LaunchStrategy.FULLSCREEN, "Couldn't enter split-screen, so ${app.label} opened full screen.")
+                    LaunchOutcome(LaunchStrategy.FULLSCREEN, "Couldn't enter split-screen, so $label opened full screen.")
                 }
             }
 
@@ -71,14 +94,14 @@ class MapLauncher {
                 val options = ActivityOptions.makeBasic().setLaunchBounds(bounds)
                 setFreeformWindowingMode(options)
                 start(activity, intent, options.toBundle())
-                LaunchOutcome(strategy, "Opened ${app.label} inside the map box.")
+                LaunchOutcome(strategy, "Opened $label inside the map box.")
             }
 
             LaunchStrategy.FULLSCREEN -> {
                 start(activity, intent)
                 val why = if (mode == MapLaunchMode.FULLSCREEN) "" else
                     " This device didn't offer split-screen or floating windows; press Home to come back."
-                LaunchOutcome(strategy, "Opened ${app.label} full screen.$why")
+                LaunchOutcome(strategy, "Opened $label full screen.$why")
             }
         }
     }
@@ -95,14 +118,14 @@ class MapLauncher {
         }
     }
 
-    private fun openStore(activity: Activity, app: MapApp): LaunchOutcome {
-        val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${app.packageName}"))
+    private fun openStore(activity: Activity, packageName: String, label: String): LaunchOutcome {
+        val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$packageName"))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return try {
             activity.startActivity(market)
-            LaunchOutcome(null, "${app.label} isn't installed. Opening the Play Store.")
+            LaunchOutcome(null, "$label isn't installed. Opening the Play Store.")
         } catch (e: ActivityNotFoundException) {
-            LaunchOutcome(null, "${app.label} isn't installed, and there's no app store to get it from.")
+            LaunchOutcome(null, "$label isn't installed, and there's no app store to get it from.")
         }
     }
 

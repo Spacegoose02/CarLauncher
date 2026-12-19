@@ -13,6 +13,9 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -102,6 +105,8 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
     val parkedSpot by vm.parkedSpot.collectAsStateWithLifecycle()
     val backupStatus by vm.backupStatus.collectAsStateWithLifecycle()
     val moving by vm.moving.collectAsStateWithLifecycle()
+    val mapShortcuts by vm.mapShortcuts.collectAsStateWithLifecycle()
+    val projection by vm.projectionButtons.collectAsStateWithLifecycle()
     // The background glows with the album art while a song plays (see [musicAccent]).
     val musicTint = musicAccent(settings, nowPlaying, artTint)
 
@@ -132,18 +137,20 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
     }
     val openMap: () -> Unit = { (activity as? ComponentActivity)?.let(vm::openMap) }
 
-    // The map module: an OpenStreetMap map, the Waze Live Map, or the button that opens the map app over it.
+    // The map box reports where it is, so the map app can float exactly over it.
+    val reportBounds = Modifier.onGloballyPositioned { coords ->
+        val r = coords.boundsInWindow()
+        val origin = IntArray(2)
+        activity?.window?.decorView?.getLocationOnScreen(origin)
+        vm.mapPaneBounds = Rect(
+            r.left.toInt() + origin[0], r.top.toInt() + origin[1],
+            r.right.toInt() + origin[0], r.bottom.toInt() + origin[1],
+        )
+    }
+
+    // The map itself: an OpenStreetMap map, the Waze Live Map, or the button that opens the map app over it.
     @Composable
-    fun MapModule(modifier: Modifier) {
-        val paneModifier = modifier.onGloballyPositioned { coords ->
-            val r = coords.boundsInWindow()
-            val origin = IntArray(2)
-            activity?.window?.decorView?.getLocationOnScreen(origin)
-            vm.mapPaneBounds = Rect(
-                r.left.toInt() + origin[0], r.top.toInt() + origin[1],
-                r.right.toInt() + origin[0], r.bottom.toInt() + origin[1],
-            )
-        }
+    fun MapContent(modifier: Modifier, fullScreen: Boolean = false) {
         // Safe mode keeps the map out of the launcher's own process: just the button that opens the map app.
         when (if (vm.safeMode) MapPaneContent.BUTTON else settings.mapPaneContent) {
             MapPaneContent.OPEN_MAP -> OpenMapPane(
@@ -151,9 +158,10 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
                 locationAllowed = speedStatus != SourceStatus.NEEDS_PERMISSION,
                 mapApp = settings.mapApp,
                 onOpenMap = openMap,
-                modifier = paneModifier,
+                modifier = modifier,
                 speedUnit = settings.speedUnit,
                 parked = if (settings.rememberParking) parkedSpot?.point else null,
+                shape = if (fullScreen) androidx.compose.ui.graphics.RectangleShape else CardShape,
             )
             MapPaneContent.LIVE_MAP -> LiveMapPane(
                 position = position,
@@ -161,21 +169,49 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
                 mapApp = settings.mapApp,
                 source = settings.liveMapSource,
                 onOpenMap = openMap,
-                modifier = paneModifier,
+                modifier = modifier,
             )
             MapPaneContent.BUTTON -> MapPane(
                 mapApp = settings.mapApp,
                 mode = settings.mapLaunchMode,
                 status = vm.mapStatus,
                 onOpenMap = openMap,
-                modifier = paneModifier,
+                modifier = modifier,
             )
-            MapPaneContent.VIDEO -> VideoPane(moving = moving, onOpenMap = openMap, modifier = paneModifier)
+            MapPaneContent.VIDEO -> VideoPane(moving = moving, onOpenMap = openMap, modifier = modifier)
+        }
+    }
+
+    val boxApp = remember(settings.boxApp, apps) { vm.boxAppEntry(settings) }
+
+    // The buttons over the map: the fold-away tray (Android Auto, CarPlay, shortcuts), map only, and the swap.
+    @Composable
+    fun BoxScope.MapControls() {
+        MapBoxControls(
+            trayOpen = settings.mapTrayOpen,
+            onTrayOpen = { open -> vm.updateSettings { it.copy(mapTrayOpen = open) } },
+            projection = projection,
+            onProjection = { vm.openProjection(context, it) },
+            shortcuts = mapShortcuts,
+            onShortcut = { vm.launchApp(context, it) },
+            mapOnly = vm.mapOnly,
+            onMapOnly = { vm.mapOnly = it },
+            swapLabel = boxApp?.let { if (vm.boxShowsApp) "Show ${settings.mapApp.label}" else "Show ${it.label}" },
+            onSwap = { (activity as? ComponentActivity)?.let(vm::swapBox) },
+        )
+    }
+
+    // The map module. Behind glass the map fills the screen, and this box is the clear gap the map app floats in.
+    @Composable
+    fun MapModule(modifier: Modifier, glassGap: Boolean) {
+        Box(modifier.then(reportBounds)) {
+            if (!glassGap) MapContent(Modifier.fillMaxSize())
+            MapControls()
         }
     }
 
     @Composable
-    fun Widget(type: WidgetType, modifier: Modifier, hostsNavigation: Boolean = false) {
+    fun Widget(type: WidgetType, modifier: Modifier, hostsNavigation: Boolean = false, glassGap: Boolean = false) {
         // While navigating, the next turn takes over one card (see navHost) rather than moving anything.
         val nav = navigation
         if (nav != null && hostsNavigation) {
@@ -203,7 +239,7 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
             )
             WidgetType.WAVELENGTH_WIDGET ->
                 WavelengthWidgetCard(vm.graph.wavelengthWidget, settings.wavelengthWidgetId, modifier)
-            WidgetType.MAP -> MapModule(modifier)
+            WidgetType.MAP -> MapModule(modifier, glassGap)
             WidgetType.PHONE -> PhoneCard(
                 contacts = contacts,
                 allowed = contactsAllowed,
@@ -226,6 +262,29 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
             WidgetType.WEATHER -> WeatherCard(weather, vm::refreshWeather, modifier)
             WidgetType.SPORTS -> SportsCard(sports, vm.graph.images, vm::refreshSports, modifier)
             WidgetType.TRIP -> TripCard(trip, settings.speedUnit, settings.fuelTankLitres, vm::resetTrip, modifier)
+            WidgetType.PLAYER -> PlayerCard(
+                nowPlaying = nowPlaying,
+                wavelengthInstalled = wavelengthInstalled,
+                onPlayPause = vm.graph.media::playPause,
+                onPrevious = vm.graph.media::previous,
+                onNext = vm.graph.media::next,
+                onOpenApp = { vm.graph.media.openSourceApp() },
+                onOpenNowPlaying = {
+                    vm.drawerOpen = false
+                    vm.settingsOpen = false
+                    vm.nowPlayingOpen = true
+                },
+                artTint = artTint,
+                modifier = modifier,
+            )
+            WidgetType.GAUGE -> GaugeCard(
+                reading = speed,
+                status = speedStatus,
+                unit = settings.speedUnit,
+                rpm = obdReading.rpm.takeIf { settings.obdAdapterAddress.isNotBlank() && !vm.safeMode },
+                onPermissionResult = vm::onLocationPermissionResult,
+                modifier = modifier,
+            )
         }
     }
 
@@ -257,6 +316,14 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
     val navHost = remember(shown, page) { shown.typesOn(page).let { on -> NavHostOrder.firstOrNull { it in on } } }
     val segments = remember(shown) { segmentsOf(shown) }
     LaunchedEffect(layout.hasMap) { if (!layout.hasMap) vm.mapPaneBounds = null }
+    // The bars around the cards. A narrow window (split-screen) keeps the plain dock: it has no room to spare.
+    val frame = if (wide && !portrait) shown.frame else com.spacegoose.carlauncher.layout.LayoutFrame.DOCK
+    // Glass: the map fills the screen behind see-through cards. Not while editing, so the cards stay easy to see.
+    val glass = settings.glassOverMap && wide && shown.hasMap && !safeMode && draft == null
+    // Map only: the cards step aside and the map takes the dashboard.
+    val mapOnly = vm.mapOnly && wide && shown.hasMap && draft == null
+    val topBarHeight = (configuration.screenHeightDp.dp * 0.085f).coerceIn(48.dp, 72.dp)
+    val sideDockWidth = (dockHeight + 8.dp).coerceIn(84.dp, 128.dp)
 
     // A stack of rows of cards. slot is the column's place among the card columns, or -1 for the map's column.
     @Composable
@@ -280,6 +347,7 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
                                 type,
                                 if (type == WidgetType.MAP) base else base.enterOnOpen(n++),
                                 hostsNavigation = type == navHost && onPage == page,
+                                glassGap = glass,
                             )
                         }
                     }
@@ -324,86 +392,124 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
             if (musicTint != null) nowPlaying?.art else null,
             opaque = settings.background == com.spacegoose.carlauncher.settings.BackgroundStyle.PLAIN,
         )
+        // Glass: the map fills the screen behind everything, and the cards over it are see-through.
+        if (glass) MapContent(Modifier.fillMaxSize(), fullScreen = true)
+        val onHeadsUpTap: (com.spacegoose.carlauncher.headsup.HeadsUpItem) -> Unit = { item ->
+            when (item.kind) {
+                HeadsUpKind.CHECK_ENGINE -> vm.openTroubleCodes()
+                HeadsUpKind.MESSAGE -> vm.openMessageKey = item.ref
+                else -> Unit
+            }
+        }
         Box(
             Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
         ) {
-            // Cards ease in one after another when the launcher opens, left to right, top to bottom.
-            Column(Modifier.fillMaxSize().padding(gap), verticalArrangement = Arrangement.spacedBy(gap)) {
-                if (safeMode) SafeModeBanner(onSettings = { vm.settingsOpen = true }, onExit = vm::exitSafeMode)
-                // The map's column stays put; the card columns either side of it swipe between pages.
-                @Composable
-                fun SegmentView(seg: Segment, modifier: Modifier) {
-                    when (seg) {
-                        is Segment.Map -> CardsColumn(shown.columns[seg.column].rows, modifier, 0, -1, seg.column * 4)
-                        is Segment.Cards -> PagedSide(shown.pageCount, page, { vm.page = it }, gap, modifier) { p ->
-                            val grid = shown.pageRows(p)
-                            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                                seg.slots.forEach { k ->
-                                    val col = shown.columns[shown.slots[k]]
-                                    CardsColumn(grid[k], Modifier.weight(col.weight).fillMaxHeight(), p, k, shown.slots[k] * 4)
+            CompositionLocalProvider(LocalGlassAlpha provides if (glass) GlassOverMapAlpha else LocalGlassAlpha.current) {
+                // Cards ease in one after another when the launcher opens, left to right, top to bottom.
+                Column(Modifier.fillMaxSize().padding(gap), verticalArrangement = Arrangement.spacedBy(gap)) {
+                    if (safeMode) SafeModeBanner(onSettings = { vm.settingsOpen = true }, onExit = vm::exitSafeMode)
+                    if (frame.hasTopBar) {
+                        TopBar(
+                            speed = speed,
+                            speedStatus = speedStatus,
+                            unit = settings.speedUnit,
+                            fuelPercent = obdReading.fuelPercent.takeIf { obdSetUp },
+                            weather = weather.now,
+                            onWeather = vm::refreshWeather,
+                            onQuickControls = { vm.openQuickControls(activity) },
+                            onSettings = { vm.settingsOpen = true },
+                            headsUp = if (frame == com.spacegoose.carlauncher.layout.LayoutFrame.SIDE_DOCK) headsUp else emptyList(),
+                            onHeadsUpTap = onHeadsUpTap,
+                            modifier = Modifier.fillMaxWidth().height(topBarHeight).enterOnOpen(0),
+                        )
+                    }
+                    // The map's column stays put; the card columns either side of it swipe between pages.
+                    @Composable
+                    fun SegmentView(seg: Segment, modifier: Modifier) {
+                        when (seg) {
+                            is Segment.Map -> CardsColumn(shown.columns[seg.column].rows, modifier, 0, -1, seg.column * 4)
+                            is Segment.Cards -> PagedSide(shown.pageCount, page, { vm.page = it }, gap, modifier) { p ->
+                                val grid = shown.pageRows(p)
+                                Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                                    seg.slots.forEach { k ->
+                                        val col = shown.columns[shown.slots[k]]
+                                        CardsColumn(grid[k], Modifier.weight(col.weight).fillMaxHeight(), p, k, shown.slots[k] * 4)
+                                    }
                                 }
                             }
                         }
                     }
-                }
-                fun weightOf(seg: Segment): Float = when (seg) {
-                    is Segment.Map -> shown.columns[seg.column].weight
-                    is Segment.Cards -> seg.slots.sumOf { shown.columns[shown.slots[it]].weight.toDouble() }.toFloat()
-                }
-                val mapSegment = segments.firstOrNull { it is Segment.Map }
-                if (portrait && mapSegment != null) {
-                    // Tall screen: the map box across the top, every card column side by side below it.
-                    SegmentView(mapSegment, Modifier.weight(PortraitMapShare).fillMaxWidth())
-                    Row(Modifier.weight(1f - PortraitMapShare).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                        segments.filter { it !is Segment.Map }.forEach { seg ->
-                            SegmentView(seg, Modifier.weight(weightOf(seg)).fillMaxHeight())
+                    fun weightOf(seg: Segment): Float = when (seg) {
+                        is Segment.Map -> shown.columns[seg.column].weight
+                        is Segment.Cards -> seg.slots.sumOf { shown.columns[shown.slots[it]].weight.toDouble() }.toFloat()
+                    }
+                    val mapSegment = segments.firstOrNull { it is Segment.Map }
+                    // Map only: the card columns step aside and the map's column takes the whole width.
+                    val visible = if (mapOnly) segments.filter { it is Segment.Map } else segments
+                    if (portrait && mapSegment != null) {
+                        // Tall screen: the map box across the top, every card column side by side below it.
+                        SegmentView(mapSegment, Modifier.weight(if (mapOnly) 1f else PortraitMapShare).fillMaxWidth())
+                        if (!mapOnly) {
+                            Row(Modifier.weight(1f - PortraitMapShare).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                                segments.filter { it !is Segment.Map }.forEach { seg ->
+                                    SegmentView(seg, Modifier.weight(weightOf(seg)).fillMaxHeight())
+                                }
+                            }
+                        }
+                    } else {
+                        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                            if (frame == com.spacegoose.carlauncher.layout.LayoutFrame.SIDE_DOCK && draft == null) {
+                                SideDock(
+                                    apps = dock,
+                                    onOpenDrawer = { vm.drawerOpen = true },
+                                    onOpenMap = openMap,
+                                    onLaunch = { vm.launchApp(context, it) },
+                                    onRemove = vm::removeFromDock,
+                                    onVoice = { vm.startVoice(context) },
+                                    onLongPress = { vm.startEditing(context, chosen, wide) },
+                                    pageCount = shown.pageCount,
+                                    page = page,
+                                    modifier = Modifier.width(sideDockWidth).fillMaxHeight().enterOnOpen(1),
+                                )
+                            }
+                            visible.forEach { seg -> SegmentView(seg, Modifier.weight(weightOf(seg)).fillMaxHeight()) }
                         }
                     }
-                } else {
-                    Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                        segments.forEach { seg -> SegmentView(seg, Modifier.weight(weightOf(seg)).fillMaxHeight()) }
-                    }
-                }
-                if (draft != null) {
-                    EditBar(
-                        layout = draft,
+                    if (draft != null) {
+                        EditBar(
+                            layout = draft,
+                            page = page,
+                            onAddPage = {
+                                vm.editLayout(LayoutEditor::addPage)
+                                vm.page = (vm.editDraft?.pageCount ?: 1) - 1
+                            },
+                            onDeletePage = { vm.editLayout { LayoutEditor.removePage(it, page) } },
+                            onReset = vm::resetEditing,
+                            onCancel = vm::cancelEditing,
+                            onDone = vm::saveEditing,
+                            modifier = Modifier.fillMaxWidth().height(dockHeight),
+                        )
+                    } else if (frame != com.spacegoose.carlauncher.layout.LayoutFrame.SIDE_DOCK) Dock(
+                        apps = dock,
+                        onOpenDrawer = { vm.drawerOpen = true },
+                        onOpenMap = openMap,
+                        onOpenSettings = { vm.settingsOpen = true },
+                        onLaunch = { vm.launchApp(context, it) },
+                        onRemove = vm::removeFromDock,
+                        // What matters right now (rain, live games, drive times) rides in the dock, so the cards
+                        // and the map box never move when it changes.
+                        headsUp = headsUp,
+                        onVoice = { vm.startVoice(context) },
+                        onQuickControls = { vm.openQuickControls(activity) },
+                        onHeadsUpTap = onHeadsUpTap,
+                        onLongPress = { vm.startEditing(context, chosen, wide) },
+                        pageCount = shown.pageCount,
                         page = page,
-                        onAddPage = {
-                            vm.editLayout(LayoutEditor::addPage)
-                            vm.page = (vm.editDraft?.pageCount ?: 1) - 1
-                        },
-                        onDeletePage = { vm.editLayout { LayoutEditor.removePage(it, page) } },
-                        onReset = vm::resetEditing,
-                        onCancel = vm::cancelEditing,
-                        onDone = vm::saveEditing,
-                        modifier = Modifier.fillMaxWidth().height(dockHeight),
+                        modifier = Modifier.fillMaxWidth().height(dockHeight).enterOnOpen(shown.columns.size * 4),
                     )
-                } else Dock(
-                    apps = dock,
-                    onOpenDrawer = { vm.drawerOpen = true },
-                    onOpenMap = openMap,
-                    onOpenSettings = { vm.settingsOpen = true },
-                    onLaunch = { vm.launchApp(context, it) },
-                    onRemove = vm::removeFromDock,
-                    // What matters right now (rain, live games, drive times) rides in the dock, so the cards
-                    // and the map box never move when it changes.
-                    headsUp = headsUp,
-                    onVoice = { vm.startVoice(context) },
-                    onQuickControls = { vm.openQuickControls(activity) },
-                    onHeadsUpTap = { item ->
-                        when (item.kind) {
-                            HeadsUpKind.CHECK_ENGINE -> vm.openTroubleCodes()
-                            HeadsUpKind.MESSAGE -> vm.openMessageKey = item.ref
-                            else -> Unit
-                        }
-                    },
-                    onLongPress = { vm.startEditing(context, chosen, wide) },
-                    pageCount = shown.pageCount,
-                    page = page,
-                    modifier = Modifier.fillMaxWidth().height(dockHeight).enterOnOpen(shown.columns.size * 4),
-                )
+                }
             }
 
             // With the map floating in its box, overlays stay beside it so the map never covers them: they open
@@ -428,6 +534,10 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
                     onRemoveFromDock = vm::removeFromDock,
                     onAppInfo = { vm.openAppInfo(context, it) },
                     onClose = { vm.drawerOpen = false },
+                    isMapShortcut = { it.key in settings.mapShortcuts },
+                    onToggleMapShortcut = vm::toggleMapShortcut,
+                    isBoxApp = { it.key == settings.boxApp },
+                    onSetBoxApp = vm::setBoxApp,
                 )
             }
             if (vm.settingsOpen) Box(overlayModifier) {
@@ -471,6 +581,9 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
                     onBackup = vm::backupNow,
                     onListBackups = vm::listBackups,
                     onRestoreBackup = vm::restoreBackup,
+                    projectionCandidates = vm::projectionCandidates,
+                    boxAppLabel = boxApp?.label,
+                    onClearBoxApp = { vm.setBoxApp(null) },
                 )
             }
         }
