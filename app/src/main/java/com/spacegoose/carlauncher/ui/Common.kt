@@ -53,7 +53,13 @@ val TouchTarget: Dp
  */
 @Composable
 @ReadOnlyComposable
-fun glassSurface(): Color = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f)
+fun glassSurface(): Color = MaterialTheme.colorScheme.surface.copy(alpha = LocalGlassAlpha.current)
+
+/** How opaque the glass cards are: lower over the full-screen map, so the map shows through. */
+val LocalGlassAlpha = staticCompositionLocalOf { 0.8f }
+
+/** The cards' alpha with "Glass over the map" on: the map reads through, text keeps enough contrast. */
+const val GlassOverMapAlpha = 0.62f
 
 /** A hairline edge that catches the light on the glass cards. */
 @Composable
