@@ -69,7 +69,7 @@ fun GaugeCard(
                 }
                 return@BoxWithConstraints
             }
-            val numberSize = fitText(side, side, chars = 3, heightFraction = 0.26f)
+            val numberSize = fitText(side, side, chars = 3, heightFraction = 0.21f)
             val small = fitText(side, side, chars = 10, heightFraction = 0.065f, max = 20.dp)
             Canvas(Modifier.fillMaxSize()) {
                 val s = size.minDimension
@@ -125,7 +125,7 @@ fun GaugeCard(
                 }
             }
             Column(
-                Modifier.offset(y = side * 0.22f),
+                Modifier.offset(y = side * 0.27f),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
