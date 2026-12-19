@@ -45,6 +45,15 @@ data class MapExtrasSettings(
     val traffic: Boolean = false,
     /** A free TomTom API key, for traffic and incidents. */
     val tomTomKey: String = "",
+    /** Spoken turn-by-turn directions. */
+    val navVoice: Boolean = true,
+    /** The posted speed limit in a road sign on the map. */
+    val speedLimit: Boolean = true,
+    /** The street the car is on, under the car, and the streets crossing ahead. */
+    val streetNames: Boolean = true,
+    /** Level crossings, speed bumps, tolls and tunnels ahead. */
+    val roadAlerts: Boolean = true,
+    val roadAlertSound: Boolean = false,
 )
 
 private val Context.mapExtrasStore by preferencesDataStore(
@@ -62,6 +71,11 @@ class MapExtrasSettingsRepository(context: Context) {
         val OFFLINE_USE = stringPreferencesKey("offline_use")
         val TRAFFIC = booleanPreferencesKey("traffic")
         val TOMTOM_KEY = stringPreferencesKey("tomtom_key")
+        val NAV_VOICE = booleanPreferencesKey("nav_voice")
+        val SPEED_LIMIT = booleanPreferencesKey("speed_limit")
+        val STREET_NAMES = booleanPreferencesKey("street_names")
+        val ROAD_ALERTS = booleanPreferencesKey("road_alerts")
+        val ROAD_ALERT_SOUND = booleanPreferencesKey("road_alert_sound")
     }
 
     private fun read(p: Preferences): MapExtrasSettings {
@@ -72,6 +86,11 @@ class MapExtrasSettingsRepository(context: Context) {
             offlineUse = p[Keys.OFFLINE_USE]?.let { n -> OfflineMapUse.entries.firstOrNull { it.name == n } } ?: d.offlineUse,
             traffic = p[Keys.TRAFFIC] ?: d.traffic,
             tomTomKey = p[Keys.TOMTOM_KEY] ?: d.tomTomKey,
+            navVoice = p[Keys.NAV_VOICE] ?: d.navVoice,
+            speedLimit = p[Keys.SPEED_LIMIT] ?: d.speedLimit,
+            streetNames = p[Keys.STREET_NAMES] ?: d.streetNames,
+            roadAlerts = p[Keys.ROAD_ALERTS] ?: d.roadAlerts,
+            roadAlertSound = p[Keys.ROAD_ALERT_SOUND] ?: d.roadAlertSound,
         )
     }
 
@@ -85,6 +104,11 @@ class MapExtrasSettingsRepository(context: Context) {
             p[Keys.OFFLINE_USE] = now.offlineUse.name
             p[Keys.TRAFFIC] = now.traffic
             p[Keys.TOMTOM_KEY] = now.tomTomKey.trim()
+            p[Keys.NAV_VOICE] = now.navVoice
+            p[Keys.SPEED_LIMIT] = now.speedLimit
+            p[Keys.STREET_NAMES] = now.streetNames
+            p[Keys.ROAD_ALERTS] = now.roadAlerts
+            p[Keys.ROAD_ALERT_SOUND] = now.roadAlertSound
         }
     }
 }
@@ -178,13 +202,18 @@ class SpeedCameraRepository(context: Context, private val scope: CoroutineScope,
     }
 }
 
-/** Everything the OpenStreetMap map box adds on top of the map: offline maps, cameras, traffic. */
+/**
+ * Everything the OpenStreetMap map box adds on top of the map: offline maps, cameras, traffic, the road the
+ * car is on (speed limit, street names, road alerts), and turn-by-turn navigation.
+ */
 class MapExtras private constructor(context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val settings = MapExtrasSettingsRepository(context)
     val online: StateFlow<Boolean> = connectivityFlow(context.applicationContext)
     val offline = OfflineMaps(context, scope)
     val cameras = SpeedCameraRepository(context, scope, online)
+    val roads = RoadDataRepository(context, scope, online)
+    val navigator = com.spacegoose.carlauncher.maps.nav.Navigator(context, scope, online)
 
     fun updateSettings(transform: (MapExtrasSettings) -> MapExtrasSettings) {
         scope.launch { settings.update(transform) }

@@ -152,6 +152,9 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
                 modifier = paneModifier,
                 speedUnit = settings.speedUnit,
                 parked = if (settings.rememberParking) parkedSpot?.point else null,
+                speedMps = speed?.metersPerSecond,
+                home = settings.homePlace,
+                work = settings.workPlace,
             )
             MapPaneContent.LIVE_MAP -> LiveMapPane(
                 position = position,

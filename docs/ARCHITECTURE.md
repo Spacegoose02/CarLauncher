@@ -12,6 +12,12 @@ settings/   LauncherSettings (one data class) + SettingsRepository (DataStore)
 layout/     DashboardLayout: which widgets go in which row
 config/     ServerConfig (pure: parse the config server's JSON), ConfigRepository (fetch + cache)
 maps/       MapLaunchPlanner (pure: which strategy), MapLauncher (does it), SplitScreenAccessibilityService
+maps/osm    The built-in OpenStreetMap map's extras, all held by MapExtras: OfflineMaps, SpeedCameras, TrafficTiles,
+            Roads (pure: Overpass roads and hazards, RoadMatcher for the current road, speed limit and cross streets,
+            RoadTile grid), RoadDataRepository (fetches ~1 km squares around the car and keeps them in files/roads)
+maps/nav    Turn-by-turn on the built-in map: Route/OsrmRoutes (pure: OSRM steps, polyline), Guidance (pure: Instructions,
+            RouteTracker for progress and leaving the route, VoicePrompts for when to speak), PlaceSearch (pure: Photon),
+            Navigator (state, rerouting, text-to-speech, recent places, resumes after a restart)
 media/      MediaRepository (Wavelength via MediaBrowserCompat + other apps via MediaSessionManager),
             chooseMediaSource (pure), WavelengthWidgetHost (AppWidgetHost), MediaNotificationListener
 vehicle/    VehicleDataSource interface, GpsSpeedSource, DrivingState (pure: "is the car moving" for bigger buttons)

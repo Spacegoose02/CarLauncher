@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Where navigation is going, on the built-in map: a red pin. The point is at the bottom middle. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="36dp" android:height="44dp"
+    android:viewportWidth="36" android:viewportHeight="44">
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M18,0a17,17 0,0 1,17 17c0,11 -17,27 -17,27s-17,-16 -17,-27a17,17 0,0 1,17 -17z" />
+    <path android:fillColor="#FFD32F2F"
+        android:pathData="M18,2.5a14.5,14.5 0,0 1,14.5 14.5c0,9 -14.5,23.5 -14.5,23.5s-14.5,-14.5 -14.5,-23.5a14.5,14.5 0,0 1,14.5 -14.5z" />
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M18,11a6,6 0,1 1,0 12a6,6 0,1 1,0 -12z" />
+</vector>
