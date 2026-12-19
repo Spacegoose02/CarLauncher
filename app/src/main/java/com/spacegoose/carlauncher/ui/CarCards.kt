@@ -118,6 +118,8 @@ fun MyCarCard(
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = maxWidth > maxHeight * 1.3f
             val title = fitText(maxWidth, maxHeight, chars = 18, heightFraction = 0.1f, max = 24.dp)
+            // Read outside the Row and Column: their scopes hide BoxWithConstraints' maxHeight.
+            val cardHeight = maxHeight
             if (wide) {
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     Column(Modifier.weight(1.1f).fillMaxHeight()) {
@@ -125,14 +127,14 @@ fun MyCarCard(
                             overflow = TextOverflow.Ellipsis)
                         CarPicture(photo, Modifier.weight(1f).fillMaxWidth())
                     }
-                    TileGrid(tiles, columns = 2, modifier = Modifier.weight(1f).fillMaxHeight(), maxHeight = maxHeight)
+                    TileGrid(tiles, columns = 2, modifier = Modifier.weight(1f).fillMaxHeight(), maxHeight = cardHeight)
                 }
             } else {
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(carName.ifBlank { "My car" }, fontSize = title, fontWeight = FontWeight.SemiBold, maxLines = 1,
                         overflow = TextOverflow.Ellipsis)
                     CarPicture(photo, Modifier.weight(1f).fillMaxWidth())
-                    TileGrid(tiles.take(4), columns = 2, modifier = Modifier.weight(0.9f).fillMaxWidth(), maxHeight = maxHeight / 2)
+                    TileGrid(tiles.take(4), columns = 2, modifier = Modifier.weight(0.9f).fillMaxWidth(), maxHeight = cardHeight / 2)
                 }
             }
         }
