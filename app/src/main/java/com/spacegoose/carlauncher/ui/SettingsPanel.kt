@@ -250,6 +250,7 @@ fun SettingsPanel(
                     Action("Stop showing $boxAppLabel in the map box", onClearBoxApp)
                 }
                 if (settings.mapPaneContent == MapPaneContent.OPEN_MAP) MapExtrasSettingsSection()
+                if (settings.mapPaneContent == MapPaneContent.VIDEO) VideoSettingsSection()
 
                 Section("Driving")
                 Choice("Bigger buttons", DrivingMode.entries, settings.drivingMode, { it.label }) { v ->
@@ -420,6 +421,8 @@ fun SettingsPanel(
                     onList = onListBackups,
                     onRestore = onRestoreBackup,
                 )
+
+                ExtrasSettingsSection()
 
                 Section("Launcher")
                 Action("Choose default home app") { open(Settings.ACTION_HOME_SETTINGS) }

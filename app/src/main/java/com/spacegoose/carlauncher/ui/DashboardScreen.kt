@@ -113,6 +113,8 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
     // Wide window: widgets + map pane. Narrow (we're one half of split-screen): widgets only, Waze has the rest.
     val configuration = LocalConfiguration.current
     val wide = configuration.screenWidthDp >= 600
+    // A tall screen (portrait tablets and head units): the map box goes across the top and the cards below it.
+    val portrait = wide && configuration.screenHeightDp > configuration.screenWidthDp
     // Short screens (head units such as the Atoto S8 at 1024x600 or 1280x720): tighter gaps and a dock that
     // takes a fixed share of the height, so the cards above keep enough room.
     val short = configuration.screenHeightDp < ShortScreenDp ||
@@ -176,6 +178,7 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
                 onOpenMap = openMap,
                 modifier = modifier,
             )
+            MapPaneContent.VIDEO -> VideoPane(moving = moving, onOpenMap = openMap, modifier = modifier)
         }
     }
 
@@ -314,7 +317,7 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
     val segments = remember(shown) { segmentsOf(shown) }
     LaunchedEffect(layout.hasMap) { if (!layout.hasMap) vm.mapPaneBounds = null }
     // The bars around the cards. A narrow window (split-screen) keeps the plain dock: it has no room to spare.
-    val frame = if (wide) shown.frame else com.spacegoose.carlauncher.layout.LayoutFrame.DOCK
+    val frame = if (wide && !portrait) shown.frame else com.spacegoose.carlauncher.layout.LayoutFrame.DOCK
     // Glass: the map fills the screen behind see-through cards. Not while editing, so the cards stay easy to see.
     val glass = settings.glassOverMap && wide && shown.hasMap && !safeMode && draft == null
     // Map only: the cards step aside and the map takes the dashboard.
@@ -422,42 +425,56 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
                             modifier = Modifier.fillMaxWidth().height(topBarHeight).enterOnOpen(0),
                         )
                     }
-                    Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                        if (frame == com.spacegoose.carlauncher.layout.LayoutFrame.SIDE_DOCK && draft == null) {
-                            SideDock(
-                                apps = dock,
-                                onOpenDrawer = { vm.drawerOpen = true },
-                                onOpenMap = openMap,
-                                onLaunch = { vm.launchApp(context, it) },
-                                onRemove = vm::removeFromDock,
-                                onVoice = { vm.startVoice(context) },
-                                onLongPress = { vm.startEditing(context, chosen, wide) },
-                                pageCount = shown.pageCount,
-                                page = page,
-                                modifier = Modifier.width(sideDockWidth).fillMaxHeight().enterOnOpen(1),
-                            )
-                        }
-                        // The map's column stays put; the card columns either side of it swipe between pages.
-                        // Map only: just the map's column, across the whole width.
-                        segments.forEach { seg ->
-                            when (seg) {
-                                is Segment.Map -> {
-                                    val col = shown.columns[seg.column]
-                                    CardsColumn(col.rows, Modifier.weight(col.weight).fillMaxHeight(), 0, -1, seg.column * 4)
-                                }
-                                is Segment.Cards -> if (!mapOnly) {
-                                    val weight = seg.slots.sumOf { shown.columns[shown.slots[it]].weight.toDouble() }.toFloat()
-                                    PagedSide(shown.pageCount, page, { vm.page = it }, gap, Modifier.weight(weight).fillMaxHeight()) { p ->
-                                        val grid = shown.pageRows(p)
-                                        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                                            seg.slots.forEach { k ->
-                                                val col = shown.columns[shown.slots[k]]
-                                                CardsColumn(grid[k], Modifier.weight(col.weight).fillMaxHeight(), p, k, shown.slots[k] * 4)
-                                            }
-                                        }
+                    // The map's column stays put; the card columns either side of it swipe between pages.
+                    @Composable
+                    fun SegmentView(seg: Segment, modifier: Modifier) {
+                        when (seg) {
+                            is Segment.Map -> CardsColumn(shown.columns[seg.column].rows, modifier, 0, -1, seg.column * 4)
+                            is Segment.Cards -> PagedSide(shown.pageCount, page, { vm.page = it }, gap, modifier) { p ->
+                                val grid = shown.pageRows(p)
+                                Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                                    seg.slots.forEach { k ->
+                                        val col = shown.columns[shown.slots[k]]
+                                        CardsColumn(grid[k], Modifier.weight(col.weight).fillMaxHeight(), p, k, shown.slots[k] * 4)
                                     }
                                 }
                             }
+                        }
+                    }
+                    fun weightOf(seg: Segment): Float = when (seg) {
+                        is Segment.Map -> shown.columns[seg.column].weight
+                        is Segment.Cards -> seg.slots.sumOf { shown.columns[shown.slots[it]].weight.toDouble() }.toFloat()
+                    }
+                    val mapSegment = segments.firstOrNull { it is Segment.Map }
+                    // Map only: the card columns step aside and the map's column takes the whole width.
+                    val visible = if (mapOnly) segments.filter { it is Segment.Map } else segments
+                    if (portrait && mapSegment != null) {
+                        // Tall screen: the map box across the top, every card column side by side below it.
+                        SegmentView(mapSegment, Modifier.weight(if (mapOnly) 1f else PortraitMapShare).fillMaxWidth())
+                        if (!mapOnly) {
+                            Row(Modifier.weight(1f - PortraitMapShare).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                                segments.filter { it !is Segment.Map }.forEach { seg ->
+                                    SegmentView(seg, Modifier.weight(weightOf(seg)).fillMaxHeight())
+                                }
+                            }
+                        }
+                    } else {
+                        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                            if (frame == com.spacegoose.carlauncher.layout.LayoutFrame.SIDE_DOCK && draft == null) {
+                                SideDock(
+                                    apps = dock,
+                                    onOpenDrawer = { vm.drawerOpen = true },
+                                    onOpenMap = openMap,
+                                    onLaunch = { vm.launchApp(context, it) },
+                                    onRemove = vm::removeFromDock,
+                                    onVoice = { vm.startVoice(context) },
+                                    onLongPress = { vm.startEditing(context, chosen, wide) },
+                                    pageCount = shown.pageCount,
+                                    page = page,
+                                    modifier = Modifier.width(sideDockWidth).fillMaxHeight().enterOnOpen(1),
+                                )
+                            }
+                            visible.forEach { seg -> SegmentView(seg, Modifier.weight(weightOf(seg)).fillMaxHeight()) }
                         }
                     }
                     if (draft != null) {
@@ -500,6 +517,9 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
             val around = shown.widthAroundMap()
             val overlayModifier = when {
                 !wide -> Modifier.fillMaxSize()
+                // Tall screen: below the map box, which keeps the top.
+                portrait && shown.hasMap -> Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(1f - PortraitMapShare)
+                portrait -> Modifier.fillMaxSize()
                 around == null -> Modifier.fillMaxHeight().fillMaxWidth(OverlayWidthFraction)
                 around.second > around.first ->
                     Modifier.align(Alignment.TopEnd).fillMaxHeight().fillMaxWidth(around.second.coerceAtLeast(MinOverlayFraction))
@@ -722,5 +742,8 @@ private fun PagedSide(
 }
 
 private const val AmbientAfterMs = 60_000L
+
+/** On a tall screen, the share of the height the map box takes, above the cards. */
+private const val PortraitMapShare = 0.45f
 
 private val NavHostOrder = listOf(WidgetType.CLOCK, WidgetType.WEATHER, WidgetType.SPORTS, WidgetType.PHONE, WidgetType.CAR_DATA)
