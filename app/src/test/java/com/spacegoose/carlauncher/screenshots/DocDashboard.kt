@@ -153,8 +153,6 @@ fun DocDashboard(scene: DocScene, overlay: @Composable BoxScope.() -> Unit = {})
                 WidgetType.MY_CAR -> MyCarCard(
                     DocFakes.carPhoto, "2019 Mazda 3", 60, scene.settings.speedUnit, DocFakes.maintenance, DocFakes.obd, {}, modifier,
                 )
-                modifier = modifier,
-            )
                 WidgetType.PLAYER -> PlayerCard(
                     nowPlaying = scene.nowPlaying,
                     wavelengthInstalled = true,
