@@ -21,14 +21,29 @@ android {
         versionName = (project.findProperty("versionName") as String?) ?: "0.1.0"
     }
 
+    // A fixed signing key for releases, so each one installs over the last and the in-app updater accepts it.
+    // CI writes the key from the repository's secrets (see .github/workflows/release.yml); without them the
+    // release APK is signed with the debug key, as before.
+    val releaseKeystore = System.getenv("RELEASE_KEYSTORE_FILE")?.let(::file)?.takeIf { it.exists() }
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = releaseKeystore
+                storePassword = System.getenv("RELEASE_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("RELEASE_KEY_ALIAS")
+                keyPassword = System.getenv("RELEASE_KEY_PASSWORD")?.takeIf { it.isNotEmpty() } ?: System.getenv("RELEASE_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             // Shrunk and optimised: a smaller APK that starts faster when the car comes on.
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Signed with the debug key so the release APK from CI installs by sideloading like the debug one.
-            signingConfig = signingConfigs.getByName("debug")
+            // The release key when CI has it, otherwise the debug key, so the APK still installs by sideloading.
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
     compileOptions {
@@ -95,6 +110,9 @@ dependencies {
     // Installs the startup profiles that Compose and AndroidX ship, so a sideloaded APK starts fast from the
     // first launch instead of after the system has watched it run for a few days.
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
+
+    // QR codes for the update screen (scan to read the release notes on a phone). Apache 2.0.
+    implementation("com.google.zxing:core:3.5.3")
 
     testImplementation("junit:junit:4.13.2")
 

@@ -108,6 +108,8 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
     // Wide window: widgets + map pane. Narrow (we're one half of split-screen): widgets only, Waze has the rest.
     val configuration = LocalConfiguration.current
     val wide = configuration.screenWidthDp >= 600
+    // A tall screen (portrait tablets and head units): the map box goes across the top and the cards below it.
+    val portrait = wide && configuration.screenHeightDp > configuration.screenWidthDp
     // Short screens (head units such as the Atoto S8 at 1024x600 or 1280x720): tighter gaps and a dock that
     // takes a fixed share of the height, so the cards above keep enough room.
     val short = configuration.screenHeightDp < ShortScreenDp ||
@@ -168,6 +170,7 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
                 onOpenMap = openMap,
                 modifier = paneModifier,
             )
+            MapPaneContent.VIDEO -> VideoPane(moving = moving, onOpenMap = openMap, modifier = paneModifier)
         }
     }
 
@@ -329,27 +332,38 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
             // Cards ease in one after another when the launcher opens, left to right, top to bottom.
             Column(Modifier.fillMaxSize().padding(gap), verticalArrangement = Arrangement.spacedBy(gap)) {
                 if (safeMode) SafeModeBanner(onSettings = { vm.settingsOpen = true }, onExit = vm::exitSafeMode)
-                Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    // The map's column stays put; the card columns either side of it swipe between pages.
-                    segments.forEach { seg ->
-                        when (seg) {
-                            is Segment.Map -> {
-                                val col = shown.columns[seg.column]
-                                CardsColumn(col.rows, Modifier.weight(col.weight).fillMaxHeight(), 0, -1, seg.column * 4)
-                            }
-                            is Segment.Cards -> {
-                                val weight = seg.slots.sumOf { shown.columns[shown.slots[it]].weight.toDouble() }.toFloat()
-                                PagedSide(shown.pageCount, page, { vm.page = it }, gap, Modifier.weight(weight).fillMaxHeight()) { p ->
-                                    val grid = shown.pageRows(p)
-                                    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                                        seg.slots.forEach { k ->
-                                            val col = shown.columns[shown.slots[k]]
-                                            CardsColumn(grid[k], Modifier.weight(col.weight).fillMaxHeight(), p, k, shown.slots[k] * 4)
-                                        }
-                                    }
+                // The map's column stays put; the card columns either side of it swipe between pages.
+                @Composable
+                fun SegmentView(seg: Segment, modifier: Modifier) {
+                    when (seg) {
+                        is Segment.Map -> CardsColumn(shown.columns[seg.column].rows, modifier, 0, -1, seg.column * 4)
+                        is Segment.Cards -> PagedSide(shown.pageCount, page, { vm.page = it }, gap, modifier) { p ->
+                            val grid = shown.pageRows(p)
+                            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                                seg.slots.forEach { k ->
+                                    val col = shown.columns[shown.slots[k]]
+                                    CardsColumn(grid[k], Modifier.weight(col.weight).fillMaxHeight(), p, k, shown.slots[k] * 4)
                                 }
                             }
                         }
+                    }
+                }
+                fun weightOf(seg: Segment): Float = when (seg) {
+                    is Segment.Map -> shown.columns[seg.column].weight
+                    is Segment.Cards -> seg.slots.sumOf { shown.columns[shown.slots[it]].weight.toDouble() }.toFloat()
+                }
+                val mapSegment = segments.firstOrNull { it is Segment.Map }
+                if (portrait && mapSegment != null) {
+                    // Tall screen: the map box across the top, every card column side by side below it.
+                    SegmentView(mapSegment, Modifier.weight(PortraitMapShare).fillMaxWidth())
+                    Row(Modifier.weight(1f - PortraitMapShare).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        segments.filter { it !is Segment.Map }.forEach { seg ->
+                            SegmentView(seg, Modifier.weight(weightOf(seg)).fillMaxHeight())
+                        }
+                    }
+                } else {
+                    Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        segments.forEach { seg -> SegmentView(seg, Modifier.weight(weightOf(seg)).fillMaxHeight()) }
                     }
                 }
                 if (draft != null) {
@@ -397,6 +411,9 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
             val around = shown.widthAroundMap()
             val overlayModifier = when {
                 !wide -> Modifier.fillMaxSize()
+                // Tall screen: below the map box, which keeps the top.
+                portrait && shown.hasMap -> Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(1f - PortraitMapShare)
+                portrait -> Modifier.fillMaxSize()
                 around == null -> Modifier.fillMaxHeight().fillMaxWidth(OverlayWidthFraction)
                 around.second > around.first ->
                     Modifier.align(Alignment.TopEnd).fillMaxHeight().fillMaxWidth(around.second.coerceAtLeast(MinOverlayFraction))
@@ -612,5 +629,8 @@ private fun PagedSide(
 }
 
 private const val AmbientAfterMs = 60_000L
+
+/** On a tall screen, the share of the height the map box takes, above the cards. */
+private const val PortraitMapShare = 0.45f
 
 private val NavHostOrder = listOf(WidgetType.CLOCK, WidgetType.WEATHER, WidgetType.SPORTS, WidgetType.PHONE, WidgetType.CAR_DATA)
