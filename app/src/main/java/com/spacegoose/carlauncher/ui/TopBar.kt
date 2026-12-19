@@ -82,6 +82,7 @@ fun TopBar(
         val button = (h - 8.dp).coerceIn(40.dp, TouchTarget)
         // Narrow bars (the launcher in split-screen) drop the date first, then the weather's place name.
         val roomy = maxWidth > 900.dp
+        val showPlace = maxWidth > 700.dp
         Row(
             Modifier.fillMaxHeight().padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -117,7 +118,7 @@ fun TopBar(
                 ) {
                     Text(weather.emoji, fontSize = mid)
                     Text(weather.temp, fontSize = mid, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    if (weather.place.isNotBlank() && maxWidth > 700.dp) {
+                    if (weather.place.isNotBlank() && showPlace) {
                         Text(weather.place, fontSize = mid * 0.85f, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                     }
                 }
