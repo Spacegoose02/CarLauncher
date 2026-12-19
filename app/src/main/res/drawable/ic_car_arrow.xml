@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The car on the built-in map once its direction is known: a blue arrow pointing the way it is going (up = north; the map turns it). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="40dp" android:height="40dp"
+    android:viewportWidth="40" android:viewportHeight="40">
+    <path android:fillColor="#554FC3F7"
+        android:pathData="M20,0a20,20 0,1 1,0 40a20,20 0,1 1,0 -40z" />
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M20,4l12,30l-12,-6l-12,6z" />
+    <path android:fillColor="#FF1E88E5"
+        android:pathData="M20,8.5l9.2,22.5l-9.2,-4.6l-9.2,4.6z" />
+</vector>

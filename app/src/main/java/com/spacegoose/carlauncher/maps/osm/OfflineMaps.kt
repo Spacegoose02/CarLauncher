@@ -18,15 +18,26 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** A downloaded offline map (a Mapsforge .map file, drawn on the tablet with no internet). */
-data class OfflineMap(val file: File) {
+/**
+ * A downloaded offline map (a Mapsforge .map file, drawn on the tablet with no internet). [mapDate] is the
+ * server's date for the file ("2025-10-28") when it was downloaded here.
+ */
+data class OfflineMap(val file: File, val mapDate: String? = null) {
     val name: String
         get() = file.nameWithoutExtension.split('-', '_').joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
     val sizeLabel: String get() = formatBytes(file.length())
+    /** "Oct 2025", the map data's date, or when the file was added. */
+    val dateLabel: String get() = MapRegionListing.monthLabel(mapDate) ?: MapRegionListing.monthLabel(file.lastModified())
 }
 
-/** A row in the map download list: a folder (continent, country) or a map file. */
-data class MapRegion(val name: String, val path: String, val isFolder: Boolean, val size: String? = null)
+/**
+ * A row in the map download list: a folder (continent, country) or a map file, with its size and the
+ * date the server last updated it ("2025-10-28").
+ */
+data class MapRegion(val name: String, val path: String, val isFolder: Boolean, val size: String? = null, val date: String? = null) {
+    val fileName: String get() = path.substringAfterLast('/')
+    val dateLabel: String? get() = MapRegionListing.monthLabel(date)
+}
 
 data class MapDownload(val id: Long, val name: String, val downloaded: Long, val total: Long) {
     val label: String
@@ -66,7 +77,18 @@ class OfflineMaps(context: Context, private val scope: CoroutineScope) {
     }
 
     private fun scan(): List<OfflineMap> =
-        mapsDir.listFiles { f -> f.isFile && f.name.endsWith(".map") }.orEmpty().sortedBy { it.name }.map(::OfflineMap)
+        mapsDir.listFiles { f -> f.isFile && f.name.endsWith(".map") }.orEmpty().sortedBy { it.name }
+            .map { OfflineMap(it, prefs.getString(DATE_PREFIX + it.name, null)) }
+
+    /** The downloaded map for [region], if there is one. */
+    fun installed(region: MapRegion): OfflineMap? = _maps.value.firstOrNull { it.file.name == region.fileName }
+
+    /** True when the server has a newer copy of a map already downloaded. */
+    fun hasUpdate(region: MapRegion): Boolean {
+        val have = installed(region) ?: return false
+        val server = region.date ?: return false
+        return have.mapDate != null && server > have.mapDate
+    }
 
     fun refresh() {
         _maps.value = scan()
@@ -74,6 +96,7 @@ class OfflineMaps(context: Context, private val scope: CoroutineScope) {
 
     fun delete(map: OfflineMap) {
         map.file.delete()
+        prefs.edit().remove(DATE_PREFIX + map.file.name).apply()
         refresh()
     }
 
@@ -104,6 +127,8 @@ class OfflineMaps(context: Context, private val scope: CoroutineScope) {
             .addRequestHeader("User-Agent", app.packageName)
         val id = dm.enqueue(request)
         prefs.edit().putString(id.toString(), fileName).apply()
+        // The server's date goes with the map once it's in place.
+        prefs.edit().apply { region.date?.let { putString(PENDING_DATE_PREFIX + fileName, it) } ?: remove(PENDING_DATE_PREFIX + fileName) }.apply()
         _message.value = null
         watchDownloads()
     }
@@ -168,6 +193,11 @@ class OfflineMaps(context: Context, private val scope: CoroutineScope) {
                     target.delete()
                     val moved = part.renameTo(target) || runCatching { part.copyTo(target, overwrite = true); part.delete() }.isSuccess
                     _message.value = if (moved) "$name is ready to use offline." else "Couldn't save $name."
+                    val date = prefs.getString(PENDING_DATE_PREFIX + fileName, null)
+                    prefs.edit().apply {
+                        remove(PENDING_DATE_PREFIX + fileName)
+                        if (moved) { if (date != null) putString(DATE_PREFIX + fileName, date) else remove(DATE_PREFIX + fileName) }
+                    }.apply()
                     forget(id)
                     refresh()
                     null
@@ -196,6 +226,8 @@ class OfflineMaps(context: Context, private val scope: CoroutineScope) {
 
     companion object {
         private const val TAG = "OfflineMaps"
+        private const val DATE_PREFIX = "date:"
+        private const val PENDING_DATE_PREFIX = "pending-date:"
         const val BASE_URL = "https://download.mapsforge.org/maps/v5/"
     }
 }
@@ -203,6 +235,9 @@ class OfflineMaps(context: Context, private val scope: CoroutineScope) {
 /** Reads the download server's folder listing (a plain web server index page). */
 object MapRegionListing {
     private val link = Regex("""<a\s+href="([^"]+)"[^>]*>""", RegexOption.IGNORE_CASE)
+    private val isoDate = Regex("""(\d{4})-(\d{2})-(\d{2})""")
+    private val apacheDate = Regex("""(\d{2})-([A-Za-z]{3})-(\d{4})""")
+    private val months = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
     private val size = Regex("""(?<![\w.])(\d+(?:\.\d+)?)\s?([KMGT])B?(?![\w])""", RegexOption.IGNORE_CASE)
 
     fun parse(html: String, path: String): List<MapRegion> {
@@ -226,8 +261,29 @@ object MapRegionListing {
                 path = path + href,
                 isFolder = isFolder,
                 size = sizeText,
+                date = dateIn(tail),
             )
         }
+    }
+
+    /** "2025-10-28" from "2025-10-28 09:03" or "28-Oct-2025 09:03" (the two ways web servers list dates). */
+    fun dateIn(text: String): String? {
+        isoDate.find(text)?.let { return it.value }
+        val m = apacheDate.find(text) ?: return null
+        val month = months.indexOfFirst { it.equals(m.groupValues[2], ignoreCase = true) }.takeIf { it >= 0 } ?: return null
+        return "%s-%02d-%s".format(m.groupValues[3], month + 1, m.groupValues[1])
+    }
+
+    /** "Oct 2025" from "2025-10-28". */
+    fun monthLabel(date: String?): String? {
+        val m = isoDate.find(date ?: return null) ?: return null
+        val month = m.groupValues[2].toIntOrNull()?.takeIf { it in 1..12 } ?: return null
+        return "${months[month - 1]} ${m.groupValues[1]}"
+    }
+
+    fun monthLabel(millis: Long): String {
+        val c = java.util.Calendar.getInstance().apply { timeInMillis = millis }
+        return "${months[c.get(java.util.Calendar.MONTH)]} ${c.get(java.util.Calendar.YEAR)}"
     }
 
     private fun decode(s: String): String = runCatching { java.net.URLDecoder.decode(s, "UTF-8") }.getOrDefault(s)

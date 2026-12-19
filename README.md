@@ -85,12 +85,14 @@ gets the other half:
 
 ### OpenStreetMap extras
 
-When the map box shows OpenStreetMap, **Settings → Map** has three extras:
+When the map box shows OpenStreetMap, it can navigate on its own, and **Settings → Map** has these extras:
 
 | | |
 |---|---|
+| **Turn-by-turn navigation** | Tap the search button on the map, type a place, an address or coordinates (or pick Home, Work or a recent place), and the route is drawn on the map with the next turn in a big banner, time, distance and arrival time along the bottom, and spoken directions (mute with the speaker button). Leave the route and a new one is found. Routes come from the free OSRM router and need a signal to start; once found, directions keep going with no signal. Search is Photon (OpenStreetMap). |
+| **Road info** | The street you're on, under the car, with the next cross streets and how far they are; the speed limit as a road sign (it turns red when you're over); and a banner for level crossings, speed bumps, tolls and tunnels ahead (a beep is optional). From OpenStreetMap, about a kilometre around the car at a time, saved so roads you've driven before work with no signal. |
 | **Speed cameras** | Speed, red light and average speed cameras from OpenStreetMap appear on the map. When one is ahead in your direction of travel, a banner shows how far it is (and the limit, when mapped), with a beep. Cameras within about 40 km are saved, so alerts work with no signal. |
-| **Offline maps** | Download a state or country from the free Mapsforge map server (or add a `.map` file from storage), and the map keeps working with no signal. Use it only when there's no signal (default) or always. Places already seen on the online map are also kept, up to about 600 MB. |
+| **Offline maps** | Download a state or country from the free Mapsforge map server (or add a `.map` file from storage), and the map keeps working with no signal. The download list shows each map's size and date, can be searched, and marks maps you already have (and when a newer one is out). Use it only when there's no signal (default) or always. Places already seen on the online map are also kept, up to about 600 MB. |
 | **Traffic** | Live traffic colours and incident icons (crashes, roadworks, closures) from TomTom. Needs a free key from [developer.tomtom.com](https://developer.tomtom.com). |
 
 The built-in map also shows a **P** where you parked, once you've walked away from the car.

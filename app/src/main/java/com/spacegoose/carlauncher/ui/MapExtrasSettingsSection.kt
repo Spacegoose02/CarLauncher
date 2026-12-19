@@ -45,7 +45,10 @@ import com.spacegoose.carlauncher.maps.osm.MapRegion
 import com.spacegoose.carlauncher.maps.osm.OfflineMapUse
 import kotlinx.coroutines.launch
 
-/** Settings for the OpenStreetMap map box: camera alerts, offline maps and traffic. Shown in the Map section. */
+/**
+ * Settings for the OpenStreetMap map box: navigation, road info, camera alerts, offline maps and traffic.
+ * Shown in the Map section.
+ */
 @Composable
 fun MapExtrasSettingsSection() {
     val context = LocalContext.current
@@ -59,6 +62,25 @@ fun MapExtrasSettingsSection() {
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch { extras.offline.import(uri) }
     }
+
+    SubHeading("Navigation")
+    ExtrasToggle("Speak directions", s.navVoice) { v -> extras.updateSettings { it.copy(navVoice = v) } }
+    ExtrasHint(
+        "Tap the search button on the map to pick where to go. Routes come from OpenStreetMap (OSRM) and need " +
+            "a signal to start; once a route is found, directions keep going with no signal."
+    )
+
+    SubHeading("Road info")
+    ExtrasToggle("Show the speed limit", s.speedLimit) { v -> extras.updateSettings { it.copy(speedLimit = v) } }
+    ExtrasToggle("Show the street name and cross streets", s.streetNames) { v -> extras.updateSettings { it.copy(streetNames = v) } }
+    ExtrasToggle("Warn about level crossings, speed bumps, tolls and tunnels", s.roadAlerts) { v -> extras.updateSettings { it.copy(roadAlerts = v) } }
+    if (s.roadAlerts) {
+        ExtrasToggle("Beep for road alerts", s.roadAlertSound) { v -> extras.updateSettings { it.copy(roadAlertSound = v) } }
+    }
+    ExtrasHint(
+        "Road info comes from OpenStreetMap for about a kilometre around the car and is saved, so roads you've " +
+            "driven before work with no signal. Speed limits show where they're mapped."
+    )
 
     SubHeading("Speed cameras")
     ExtrasToggle("Warn about speed and red light cameras", s.cameraAlerts) { v -> extras.updateSettings { it.copy(cameraAlerts = v) } }
@@ -77,7 +99,14 @@ fun MapExtrasSettingsSection() {
     )
     maps.forEach { map ->
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("${map.name} (${map.sizeLabel})", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Column(Modifier.weight(1f)) {
+                Text(map.name, style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    "${map.sizeLabel} · map from ${map.dateLabel}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             TextButton(onClick = { extras.offline.delete(map) }) { Text("Delete") }
         }
     }
@@ -136,9 +165,12 @@ private fun RegionBrowser(extras: MapExtras, onDismiss: () -> Unit) {
     var rows by remember { mutableStateOf<List<MapRegion>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf<MapRegion?>(null) }
+    var filter by remember { mutableStateOf("") }
+    val installedMaps by extras.offline.maps.collectAsStateWithLifecycle()
     LaunchedEffect(path) {
         rows = null
         error = null
+        filter = ""
         runCatching { extras.offline.browse(path) }
             .onSuccess { rows = it }
             .onFailure { error = "Couldn't load the list of maps. Check the connection and try again." }
@@ -151,8 +183,12 @@ private fun RegionBrowser(extras: MapExtras, onDismiss: () -> Unit) {
             title = { Text("Download ${pick.name}?") },
             text = {
                 Text(
-                    (pick.size?.let { "It's about $it. " } ?: "") +
-                        "Wi-Fi is best for big maps. It keeps downloading in the background.",
+                    buildString {
+                        val facts = listOfNotNull(pick.size?.let { "it's about $it" }, pick.dateLabel?.let { "updated $it" })
+                        if (facts.isNotEmpty()) append(facts.joinToString(", ").replaceFirstChar { it.uppercase() }).append(". ")
+                        if (extras.offline.installed(pick) != null) append("It replaces the copy you have. ")
+                        append("Wi-Fi is best for big maps. It keeps downloading in the background.")
+                    },
                     style = MaterialTheme.typography.bodyLarge,
                 )
             },
@@ -176,22 +212,49 @@ private fun RegionBrowser(extras: MapExtras, onDismiss: () -> Unit) {
                 when {
                     error != null -> Text(error!!, style = MaterialTheme.typography.bodyLarge)
                     rows == null -> CircularProgressIndicator(Modifier.padding(24.dp))
-                    else -> LazyColumn(Modifier.heightIn(max = 420.dp)) {
-                        items(rows!!) { r ->
+                    else -> {
+                        if (rows!!.size > 8) {
+                            OutlinedTextField(
+                                value = filter,
+                                onValueChange = { filter = it },
+                                placeholder = { Text("Find a country or region") },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                            )
+                        }
+                        val shown = rows!!.filter { filter.isBlank() || it.name.contains(filter.trim(), ignoreCase = true) }
+                        LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                        items(shown) { r ->
                             Row(
                                 Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable {
                                     if (r.isFolder) path = r.path else confirm = r
                                 },
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(
-                                    if (r.isFolder) "${r.name}  ›" else r.name,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                r.size?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        if (r.isFolder) "${r.name}  ›" else r.name,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                    )
+                                    val have = installedMaps.any { it.file.name == r.fileName }
+                                    if (!r.isFolder && have) {
+                                        Text(
+                                            if (extras.offline.hasUpdate(r)) "Downloaded · newer map available" else "Downloaded",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                }
+                                if (!r.isFolder) {
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        r.size?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                        r.dateLabel?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                    }
+                                }
                             }
                             HorizontalDivider()
+                        }
                         }
                     }
                 }

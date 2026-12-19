@@ -161,6 +161,9 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
                 modifier = modifier,
                 speedUnit = settings.speedUnit,
                 parked = if (settings.rememberParking) parkedSpot?.point else null,
+                speedMps = speed?.metersPerSecond,
+                home = settings.homePlace,
+                work = settings.workPlace,
                 shape = if (fullScreen) androidx.compose.ui.graphics.RectangleShape else CardShape,
             )
             MapPaneContent.LIVE_MAP -> LiveMapPane(
