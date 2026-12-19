@@ -66,6 +66,8 @@ val WidgetType.label: String
         WidgetType.PHONE -> "Phone"
         WidgetType.CAR_DATA -> "Car data"
         WidgetType.TRIP -> "Trip"
+        WidgetType.PLAYER -> "Tall player"
+        WidgetType.GAUGE -> "Dial speedometer"
     }
 
 private val EditButton = 40.dp

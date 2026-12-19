@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -23,6 +24,14 @@ import com.spacegoose.carlauncher.headsup.HeadsUpItem
 import com.spacegoose.carlauncher.integrations.ImageCache
 import com.spacegoose.carlauncher.layout.CardPos
 import com.spacegoose.carlauncher.layout.DashboardLayout
+import com.spacegoose.carlauncher.layout.LayoutFrame
+import com.spacegoose.carlauncher.projection.ProjectionKind
+import com.spacegoose.carlauncher.ui.GaugeCard
+import com.spacegoose.carlauncher.ui.MapBoxControls
+import com.spacegoose.carlauncher.ui.PlayerCard
+import com.spacegoose.carlauncher.ui.ProjectionButton
+import com.spacegoose.carlauncher.ui.SideDock
+import com.spacegoose.carlauncher.ui.TopBar
 import com.spacegoose.carlauncher.layout.WidgetRow
 import com.spacegoose.carlauncher.layout.WidgetType
 import com.spacegoose.carlauncher.maps.MapLaunchMode
@@ -119,12 +128,33 @@ fun DocDashboard(scene: DocScene, overlay: @Composable BoxScope.() -> Unit = {})
                     modifier = modifier,
                 )
                 WidgetType.WAVELENGTH_WIDGET -> NotSetUpCard(type, modifier)
-                WidgetType.MAP -> MapPane(scene.settings.mapApp, MapLaunchMode.AUTO, null, {}, modifier)
+                WidgetType.MAP -> Box(modifier) {
+                    MapPane(scene.settings.mapApp, MapLaunchMode.AUTO, null, {}, Modifier.fillMaxSize())
+                    MapBoxControls(
+                        trayOpen = true, onTrayOpen = {},
+                        projection = listOf(
+                            ProjectionButton(ProjectionKind.ANDROID_AUTO, "Open Headunit"),
+                            ProjectionButton(ProjectionKind.CARPLAY, "ZLink"),
+                        ),
+                        onProjection = {},
+                        shortcuts = DocFakes.dock.take(2), onShortcut = {},
+                        mapOnly = false, onMapOnly = {},
+                        swapLabel = null, onSwap = {},
+                    )
+                }
                 WidgetType.PHONE -> PhoneCard(DocFakes.contacts, true, {}, {}, {}, modifier)
                 WidgetType.CAR_DATA -> CarDataCard(DocFakes.obd, ObdStatus.CONNECTED, scene.settings.speedUnit, scene.codes, {}, {}, modifier)
                 WidgetType.WEATHER -> WeatherCard(DocFakes.weather, {}, modifier)
                 WidgetType.SPORTS -> SportsCard(DocFakes.sports, images, {}, modifier)
                 WidgetType.TRIP -> TripCard(DocFakes.trip, scene.settings.speedUnit, 55, {}, modifier)
+                WidgetType.PLAYER -> PlayerCard(
+                    nowPlaying = scene.nowPlaying,
+                    wavelengthInstalled = true,
+                    onPlayPause = {}, onPrevious = {}, onNext = {}, onOpenApp = {}, onOpenNowPlaying = {},
+                    artTint = tint,
+                    modifier = modifier,
+                )
+                WidgetType.GAUGE -> GaugeCard(DocFakes.speed, SourceStatus.ACTIVE, scene.settings.speedUnit, DocFakes.obd.rpm, {}, modifier)
             }
         }
 
@@ -158,13 +188,36 @@ fun DocDashboard(scene: DocScene, overlay: @Composable BoxScope.() -> Unit = {})
             if (tint != null) scene.nowPlaying?.art else null,
             opaque = scene.settings.background == com.spacegoose.carlauncher.settings.BackgroundStyle.PLAIN,
         )
+        val side = layout.frame == LayoutFrame.SIDE_DOCK
         Column(Modifier.fillMaxSize().padding(gap), verticalArrangement = Arrangement.spacedBy(gap)) {
+            if (layout.frame.hasTopBar) {
+                TopBar(
+                    speed = DocFakes.speed,
+                    speedStatus = SourceStatus.ACTIVE,
+                    unit = scene.settings.speedUnit,
+                    fuelPercent = DocFakes.obd.fuelPercent,
+                    weather = DocFakes.weather.now,
+                    onWeather = {}, onQuickControls = {}, onSettings = {},
+                    headsUp = if (side) scene.headsUp else emptyList(),
+                    modifier = Modifier.fillMaxWidth().height((configuration.screenHeightDp.dp * 0.085f).coerceIn(48.dp, 72.dp)),
+                )
+            }
             Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                if (side) {
+                    SideDock(
+                        apps = DocFakes.dock,
+                        onOpenDrawer = {}, onOpenMap = {}, onLaunch = {}, onRemove = {},
+                        onVoice = {},
+                        modifier = Modifier.width((dockHeight + 8.dp).coerceIn(84.dp, 128.dp)).fillMaxHeight(),
+                    )
+                }
                 layout.columns.forEachIndexed { c, col ->
                     CardsColumn(col.rows, Modifier.weight(col.weight).fillMaxHeight(), slots.indexOf(c))
                 }
             }
-            if (scene.editing) {
+            if (side && !scene.editing) {
+                // The side dock has the apps.
+            } else if (scene.editing) {
                 EditBar(layout, 0, {}, {}, {}, {}, {}, Modifier.fillMaxWidth().height(dockHeight))
             } else {
                 Dock(

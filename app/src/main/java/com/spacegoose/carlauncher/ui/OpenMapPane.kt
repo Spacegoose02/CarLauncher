@@ -103,6 +103,8 @@ fun OpenMapPane(
     speedUnit: SpeedUnit = SpeedUnit.MPH,
     /** Where the car was left, shown as a P once the map isn't right there (e.g. the tablet came out of the car). */
     parked: GeoPoint? = null,
+    /** The box's corners; the full-screen map behind glass cards has none. */
+    shape: androidx.compose.ui.graphics.Shape = CardShape,
 ) {
     val context = LocalContext.current
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -338,7 +340,7 @@ fun OpenMapPane(
         }
     }
 
-    Box(modifier.clip(CardShape).background(MaterialTheme.colorScheme.surface)) {
+    Box(modifier.clip(shape).background(MaterialTheme.colorScheme.surface)) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
         if (position == null) {
             Text(
