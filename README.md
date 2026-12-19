@@ -9,7 +9,7 @@ with a dock of your car apps along the bottom.
 
 **Contents:** [Install](#install) · [First-time setup](#first-time-setup) · [The map box and Waze](#the-map-box-and-waze) ·
 [Dashboard cards](#dashboard-cards) · [While you drive](#while-you-drive) · [Your car](#your-car-live-data-engine-codes-and-maintenance) ·
-[Make it yours](#make-it-yours) · [Config server](#config-server-layouts-themes-backups) · [Atoto S8 and other head units](#atoto-s8-and-other-head-units) ·
+[Make it yours](#make-it-yours) · [Updates](#updates) · [Backup to USB](#backup-to-a-file-or-usb-stick) · [Config server](#config-server-layouts-themes-backups) · [Atoto S8 and other head units](#atoto-s8-and-other-head-units) ·
 [Build it yourself](#build-it-yourself)
 
 > The screenshots are drawn from the app's real screens with made-up data (no real accounts, contacts or
@@ -24,7 +24,8 @@ with a dock of your car apps along the bottom.
 3. Press Home and choose **Car Launcher** as the default home app. You can also do this later from
    **Settings → Launcher → Choose default home app**.
 
-To update, install the new APK over the old one. Your settings stay.
+To update, use **Settings → Updates** (see [Updates](#updates)), or install the new APK over the old one. Your
+settings stay.
 
 ## First-time setup
 
@@ -58,7 +59,12 @@ Tap **Open Waze** in the map box (or turn on **Settings → Map → Open the map
 | None of the above | Waze opens full screen. Press Home to come back. |
 
 You can force a mode under **Settings → Map → Open the map as**, and pick Google Maps instead of Waze. The map box
-itself can show the launcher's own **OpenStreetMap** map, the **Waze Live Map**, or just the button.
+itself can show the launcher's own **OpenStreetMap** map, the **Waze Live Map**, **videos**, or just the button.
+
+**Videos in the map box**: pick **Videos (when parked)**, then **Pick a folder of videos** (on the tablet, an SD card
+or a USB stick; sub-folders one level down count too). They play in order, with previous, play/pause, next and
+mute buttons. Whenever the car is moving the video stops and the picture goes away; it carries on once you're
+parked. With the sound off, your music keeps playing.
 
 When the launcher is one half of a split screen, it drops the map and stacks its cards in one column, so Waze
 gets the other half:
@@ -227,6 +233,46 @@ Under **Settings → Look**:
 - **Effects**: Automatic picks a lighter version on slower head units.
 
 ![Light theme with the coral accent, the Orbitron font and the Sunset background, map on the left](docs/screenshots/dashboard-themed.png)
+
+### Portrait screens
+
+**Settings → Start-up and screen → Screen** turns the launcher **Portrait** (or lets it turn with the screen).
+On a tall screen the map box runs across the top and the cards sit below it, side by side; the dock stays along
+the bottom.
+
+### Welcome animation
+
+When the car starts, a dial sweeps round in your accent colour and the launcher says good morning (or afternoon,
+evening, or "night drive"). About two seconds; tap to skip. Turn it off, or watch it again, under
+**Settings → Start-up and screen**.
+
+### GPS satellites
+
+**Settings → GPS satellites → Show satellites** shows a live sky view of the satellites the GPS can see (GPS,
+GLONASS, Galileo, BeiDou and the rest), how many are used for the position, how strong they are, and how close
+the position is. Handy when the speed or the map seems off.
+
+## Updates
+
+**Settings → Updates** looks for a new release on this repository's GitHub releases (once a day when **Look for
+updates once a day** is on, or when you tap **Check for updates now**). When there is one, a note appears at the top
+of the dashboard, only while parked. It shows what's new and a QR code that opens the release page on your phone.
+
+**Update now** downloads the APK and checks it before installing: it must match GitHub's SHA-256 checksum, be a
+newer build of Car Launcher, and be signed with the same key as the copy you have. Android then asks you to confirm.
+The first time, Android asks you to let Car Launcher install apps.
+
+For releases to install over each other, the repository needs a fixed signing key. Add these repository secrets
+(Settings → Secrets and variables → Actions) and the Release workflow uses them: `RELEASE_KEYSTORE_BASE64` (the
+`.jks` file, base64-encoded), `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS`, and `RELEASE_KEY_PASSWORD` if it
+differs from the keystore's. Without them the release APK is signed with a throwaway key and has to be installed by
+hand. The first release with the new key needs one uninstall and reinstall; back up your settings first.
+
+## Backup to a file or USB stick
+
+**Settings → Backup to a file or USB stick** saves every setting to a `.json` file wherever you pick (a USB stick
+works), and restores it on this or another head unit. No server needed. It's the same format as the config
+server's backups, so either kind of file restores.
 
 ## Config server (layouts, themes, backups)
 

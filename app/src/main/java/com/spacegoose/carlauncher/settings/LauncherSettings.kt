@@ -9,6 +9,8 @@ enum class MapPaneContent(val label: String) {
     OPEN_MAP("OpenStreetMap"),
     LIVE_MAP("Waze Live Map"),
     BUTTON("Open button only"),
+    /** Videos from a folder or USB stick, only while parked. */
+    VIDEO("Videos (when parked)"),
 }
 
 /** Which Waze web map the Live Map box loads. */

@@ -32,9 +32,12 @@ import com.spacegoose.carlauncher.settings.BackgroundStyle
 import android.graphics.drawable.ColorDrawable
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.fillMaxSize
+import com.spacegoose.carlauncher.ui.ExtrasOverlay
 
 class DashboardActivity : ComponentActivity() {
     private val vm: DashboardViewModel by viewModels()
+    private val extras by lazy { com.spacegoose.carlauncher.extras.Extras.get(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -48,6 +51,11 @@ class DashboardActivity : ComponentActivity() {
             // Until the saved settings are in, show only the plain window background.
             val loaded by vm.settingsLoaded.collectAsStateWithLifecycle()
             if (loaded) Dashboard()
+        }
+
+        // Landscape, portrait, or turning with the screen, as set.
+        lifecycleScope.launch {
+            extras.state.collect { requestedOrientation = extras.requestedOrientation(it.orientation) }
         }
 
         lifecycleScope.launch {
@@ -64,6 +72,7 @@ class DashboardActivity : ComponentActivity() {
             val carStart = intent.getBooleanExtra(CarStart.EXTRA_CAR_START, false) ||
                 SystemClock.elapsedRealtime() < JUST_BOOTED_MS
             vm.runStartActions(this, carStart)
+            if (carStart) extras.playWelcome()
         }
     }
 
@@ -85,7 +94,11 @@ class DashboardActivity : ComponentActivity() {
                     com.spacegoose.carlauncher.ui.LocalLightEffects provides vm.lightEffects(settings),
                     LocalDisplayFont provides settings.displayFont.family,
                 ) {
-                    DashboardScreen(vm, artTint)
+                    val moving by vm.moving.collectAsStateWithLifecycle()
+                    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+                        DashboardScreen(vm, artTint)
+                        ExtrasOverlay(moving)
+                    }
                 }
             }
         }
@@ -101,6 +114,7 @@ class DashboardActivity : ComponentActivity() {
                 vm.nowPlayingOpen = false
                 vm.carTab = null
                 vm.runStartActions(this, carStart = true)
+                extras.playWelcome()
             }
             intent.getBooleanExtra(EXTRA_FROM_HOME, false) -> vm.onHomePressed(this)
         }
@@ -109,6 +123,7 @@ class DashboardActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         vm.onStart()
+        extras.updates.checkIfDue()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
