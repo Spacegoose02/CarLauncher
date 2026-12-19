@@ -24,6 +24,11 @@ apps/       AppRepository: installed apps, icons, launching
 integrations/  Self-hosted services: Http (GET + Bearer key), ImageCache (team logos),
             weather/ (Weather Scout GET /api/connect/widget), sports/ (Stat Scraps GET /api/account/teams with
             a feed key, or GET /api/ha/scorecards?items=cfb:259,... without one). Parsing is pure (Scores, WeatherNow).
+extras/     Extras (own DataStore "launcher_extras"): ExtrasSettings, VideoLibrary (videos from a SAF folder or USB
+            stick), LocalBackup + BackupFile (pure: the settings file, same format as the server's backups)
+update/     Releases (pure: GitHub's latest release, versions), Updater (download, checksum, signature and version
+            checks, PackageInstaller), InstallResultReceiver
+vehicle/GnssMonitor  Satellites in view for the GPS readout; Gnss (pure: fix quality, bars, per-system counts)
 ui/         Compose screens and cards
 ```
 
