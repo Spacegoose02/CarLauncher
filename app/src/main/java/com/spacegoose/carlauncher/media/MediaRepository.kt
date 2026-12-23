@@ -121,6 +121,22 @@ class MediaRepository(context: Context) {
         return true
     }
 
+    fun pause() {
+        current?.transportControls?.pause()
+    }
+
+    /** The app the media buttons control, or null when nothing is connected. */
+    val sourcePackage: String? get() = current?.packageName
+
+    /** Asks the music app to find and play [query]. False when it doesn't say it can. */
+    fun playFromSearch(query: String): Boolean {
+        val c = current ?: return false
+        val actions = c.playbackState?.actions ?: 0L
+        if (actions and PlaybackStateCompat.ACTION_PLAY_FROM_SEARCH == 0L) return false
+        c.transportControls.playFromSearch(query, null)
+        return true
+    }
+
     fun next() {
         current?.transportControls?.skipToNext()
     }

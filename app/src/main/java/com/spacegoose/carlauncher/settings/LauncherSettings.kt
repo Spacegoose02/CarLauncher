@@ -128,8 +128,10 @@ data class LauncherSettings(
     val carName: String = "",
     /** Say overheating, a battery that isn't charging, low fuel and the check engine light out loud. */
     val obdSpokenAlerts: Boolean = true,
-    /** The person's own Claude API key, for explaining trouble codes in plain words; empty turns that off. */
+    /** The person's own Claude API key, for the voice assistant and explaining trouble codes; empty turns both off. */
     val aiApiKey: String = "",
+    /** The mic button talks to Claude (with a key set) rather than opening the device's own assistant. */
+    val claudeVoice: Boolean = true,
     /** The map fills the whole screen behind see-through glass cards. */
     val glassOverMap: Boolean = false,
     /** Android Auto and CarPlay buttons on the map box. */

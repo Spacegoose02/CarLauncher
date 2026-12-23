@@ -5,11 +5,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.spacegoose.carlauncher.assistant.AssistantState
 import com.spacegoose.carlauncher.config.ServerConfig
 import com.spacegoose.carlauncher.layout.DashboardLayout
 import com.spacegoose.carlauncher.layout.WidgetType
@@ -20,6 +24,7 @@ import com.spacegoose.carlauncher.settings.LauncherSettings
 import com.spacegoose.carlauncher.settings.ThemeMode
 import com.spacegoose.carlauncher.ui.AmbientScreen
 import com.spacegoose.carlauncher.ui.AppDrawer
+import com.spacegoose.carlauncher.ui.AssistantPanel
 import com.spacegoose.carlauncher.ui.IncomingCallScreen
 import com.spacegoose.carlauncher.ui.MessagePanel
 import com.spacegoose.carlauncher.ui.NowPlayingScreen
@@ -262,6 +267,31 @@ class DocScreenshots {
     fun message() = shoot("message") {
         DocDashboard(DocScene(layout = DashboardLayout.MapWithInfo)) {
             MessagePanel(DocFakes.message, driving = true, {}, {}, {}, {})
+        }
+    }
+
+    @Test
+    fun assistant() = shoot("assistant") {
+        DocDashboard(DocScene(layout = DashboardLayout.MapRight)) {
+            Box(overlayLeft, contentAlignment = Alignment.BottomCenter) {
+                AssistantPanel(AssistantState.Confirming("Call Mom?"), {}, {}, {}, {}, Modifier.padding(16.dp))
+            }
+        }
+    }
+
+    @Test
+    fun assistantReply() = shoot("assistant-reply") {
+        DocDashboard(DocScene(layout = DashboardLayout.MapRight)) {
+            Box(overlayLeft, contentAlignment = Alignment.BottomCenter) {
+                AssistantPanel(
+                    AssistantState.Replying(
+                        "Why is my engine light on?",
+                        "The code is P0420, which means the catalytic converter isn't cleaning the exhaust as well as it " +
+                            "should. It's often a worn converter or an oxygen sensor. You can keep driving, but get it checked soon.",
+                    ),
+                    {}, {}, {}, {}, Modifier.padding(16.dp),
+                )
+            }
         }
     }
 
