@@ -136,10 +136,7 @@ fun OpenMapPane(
     val hazard by extras.roads.hazard.collectAsStateWithLifecycle()
     var choosingDestination by remember { mutableStateOf(false) }
     var lastTouch by remember { mutableStateOf(0L) }
-    LaunchedEffect(mapSettings.navVoice, speedUnit) {
-        navigator.voice = mapSettings.navVoice
-        navigator.unit = speedUnit
-    }
+    LaunchedEffect(speedUnit) { navigator.unit = speedUnit }
 
     val mapView = remember {
         Configuration.getInstance().apply {
@@ -314,11 +311,10 @@ fun OpenMapPane(
         mapView.invalidate()
     }
 
-    // Navigation and the road the car is on follow each GPS fix.
+    // The road the car is on follows each GPS fix. (Navigation does too, in MapExtras, with or without the map.)
     val roadsWanted = mapSettings.speedLimit || mapSettings.streetNames || mapSettings.roadAlerts
     LaunchedEffect(position) {
         val p = position ?: return@LaunchedEffect
-        navigator.onPosition(p, heading, (speedMps ?: 0f).toDouble())
         if (roadsWanted) extras.roads.onPosition(p, heading)
     }
     LaunchedEffect(roadsWanted) { if (!roadsWanted) extras.roads.clear() }

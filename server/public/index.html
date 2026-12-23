@@ -121,8 +121,8 @@
 
 <dialog id="tokenDlg">
   <form method="dialog">
-    <p>This server needs its admin token to save changes.</p>
-    <input id="tokenInput" type="password" placeholder="Admin token" style="width:100%">
+    <p>This needs the server's token: the admin token you set, or, if you set none, the one in the server's log and in <code>token.txt</code> in its data folder.</p>
+    <input id="tokenInput" type="password" placeholder="Token" style="width:100%">
     <div class="row" style="margin-top:12px;justify-content:flex-end"><button value="cancel">Cancel</button><button value="ok" class="primary">Save token</button></div>
   </form>
 </dialog>
@@ -209,7 +209,7 @@ async function api(method, path, body, raw) {
   const res = await fetch(path, { method, headers, body: body === undefined ? undefined : raw ? body : JSON.stringify(body) });
   if (res.status === 401) {
     if (await askToken()) return api(method, path, body, raw);
-    throw new Error('Not saved: the admin token is needed.');
+    throw new Error('The server\'s token is needed.');
   }
   const data = res.status === 204 ? null : await res.json();
   if (!res.ok) throw new Error((data && data.errors ? data.errors.join('\n') : data && data.error) || res.statusText);

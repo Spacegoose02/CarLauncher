@@ -34,6 +34,7 @@ object ObdProtocol {
     /** Reset, then echo off, linefeeds off, spaces off, headers off, automatic protocol. */
     val SETUP = listOf("ATZ", "ATE0", "ATL0", "ATS0", "ATH0", "ATSP0")
     const val VOLTAGE = "ATRV"
+    const val SILENT_ROUNDS = 2
 
     /** The data bytes answering [pid], or null for NO DATA, errors, or an answer to something else. */
     fun dataBytes(response: String, pid: ObdPid): IntArray? {
@@ -68,6 +69,14 @@ object ObdProtocol {
             }
         }
     }
+
+    /**
+     * [reading] after [missed] rounds in a row with no answer from the car. One can be a hiccup; after that the engine
+     * values are old news (the ignition is off) and are dropped, so nothing takes the last rpm for a running
+     * engine. The battery voltage stays: the adapter measures that itself.
+     */
+    fun afterSilence(reading: ObdReading, missed: Int): ObdReading =
+        if (missed < SILENT_ROUNDS) reading else ObdReading(batteryVolts = reading.batteryVolts)
 
     /** "12.6V" → 12.6, or null. */
     fun parseVoltage(response: String): Float? =

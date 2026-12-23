@@ -7,6 +7,7 @@ import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Bundle
+import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
@@ -26,6 +27,13 @@ class GpsSpeedSource(context: Context) : VehicleDataSource, LocationListener {
 
     private var running = false
     private var previous: Location? = null
+
+    // Android says nothing when the signal goes (a tunnel, a garage): the fixes just stop coming.
+    private val handler = Handler(Looper.getMainLooper())
+    private val signalLost = Runnable {
+        _speed.value = null
+        if (_status.value == SourceStatus.ACTIVE) _status.value = SourceStatus.WAITING
+    }
 
     override fun start() {
         if (running) return
@@ -62,6 +70,9 @@ class GpsSpeedSource(context: Context) : VehicleDataSource, LocationListener {
         locationManager?.removeUpdates(this)
         running = false
         previous = null
+        // The last speed says nothing about now, so it isn't kept for when tracking starts again.
+        handler.removeCallbacks(signalLost)
+        signalLost.run()
     }
 
     override fun onLocationChanged(location: Location) {
@@ -74,9 +85,12 @@ class GpsSpeedSource(context: Context) : VehicleDataSource, LocationListener {
             if (last != null && seconds > 0f) last.distanceTo(location) / seconds else 0f
         }
         previous = location
-        _position.value = GeoPoint(location.latitude, location.longitude)
+        // Speed first: whoever follows the position reads the speed that goes with it.
         _speed.value = SpeedReading(metersPerSecond, SystemClock.elapsedRealtime())
+        _position.value = GeoPoint(location.latitude, location.longitude)
         _status.value = SourceStatus.ACTIVE
+        handler.removeCallbacks(signalLost)
+        handler.postDelayed(signalLost, SIGNAL_LOST_MS)
     }
 
     // Overridden explicitly: before Android 11 these weren't default methods, and a missing one crashes.
@@ -91,4 +105,9 @@ class GpsSpeedSource(context: Context) : VehicleDataSource, LocationListener {
 
     @Deprecated("Deprecated in Java")
     override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
+
+    private companion object {
+        /** No fix for this long (they normally come twice a second) and the speed isn't known any more. */
+        const val SIGNAL_LOST_MS = 6_000L
+    }
 }

@@ -29,7 +29,24 @@ class DrivingStateTest {
         val d = DrivingState()
         d.update(kmh(50f), 0)
         d.update(0f, 10_000)
-        assertFalse(d.update(null, 10_000 + DrivingState.STOP_HOLD_MS))
+        assertFalse(d.update(0f, 10_000 + DrivingState.STOP_HOLD_MS))
+    }
+
+    @Test fun staysOnThroughATunnelButNotForever() {
+        val d = DrivingState()
+        d.update(kmh(90f), 0)
+        assertTrue(d.update(null, 6_000))
+        assertTrue(d.update(null, 5 * 60_000L))
+        assertFalse(d.update(null, 6_000 + DrivingState.LOST_HOLD_MS))
+        assertFalse(d.update(null, 7_000 + DrivingState.LOST_HOLD_MS))
+    }
+
+    @Test fun signalComingBackRestartsTheWait() {
+        val d = DrivingState()
+        d.update(kmh(90f), 0)
+        d.update(null, 6_000)
+        assertTrue(d.update(kmh(80f), 9 * 60_000L))
+        assertTrue(d.update(null, 11 * 60_000L))
     }
 
     @Test fun carStartTiming() {

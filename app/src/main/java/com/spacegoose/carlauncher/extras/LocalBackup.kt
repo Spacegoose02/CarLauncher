@@ -4,10 +4,13 @@ import android.content.Context
 import android.net.Uri
 import android.os.Build
 import com.spacegoose.carlauncher.CarLauncherApp
+import com.spacegoose.carlauncher.maps.osm.MapExtrasSettingsRepository
+import com.spacegoose.carlauncher.maps.osm.MapSettingsBackup
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -72,6 +75,7 @@ object BackupFile {
 class LocalBackup(context: Context, private val extras: ExtrasSettingsRepository) {
     private val app = context.applicationContext
     private val settings get() = (app as CarLauncherApp).graph.settings
+    private val mapSettings = MapExtrasSettingsRepository(app)
 
     private val _status = MutableStateFlow<String?>(null)
     val status: StateFlow<String?> = _status.asStateFlow()
@@ -81,7 +85,8 @@ class LocalBackup(context: Context, private val extras: ExtrasSettingsRepository
     suspend fun save(uri: Uri): Boolean = try {
         val device = listOf(Build.MANUFACTURER, Build.MODEL).filter { !it.isNullOrBlank() }.joinToString(" ")
         val savedAt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US).format(Date())
-        val text = BackupFile.build(settings.exportJson(), extras.exportJson(), device, savedAt)
+        val all = JsonObject(settings.exportJson() + MapSettingsBackup.export(mapSettings.settings.first()))
+        val text = BackupFile.build(all, extras.exportJson(), device, savedAt)
         withContext(Dispatchers.IO) {
             val out = app.contentResolver.openOutputStream(uri, "wt") ?: throw IllegalStateException("Couldn't open the file.")
             out.use { it.write(text.toByteArray(Charsets.UTF_8)) }
@@ -103,7 +108,8 @@ class LocalBackup(context: Context, private val extras: ExtrasSettingsRepository
             }
         }
         val contents = BackupFile.parse(text).getOrThrow()
-        val count = settings.importJson(contents.settings)
+        val count = settings.importJson(contents.settings) + MapSettingsBackup.count(contents.settings)
+        mapSettings.update { MapSettingsBackup.restore(it, contents.settings) }
         contents.extras?.let { extras.importJson(it) }
         val from = contents.device.takeIf { it.isNotBlank() }?.let { " from $it" }.orEmpty()
         _status.value = "Restored $count settings$from."

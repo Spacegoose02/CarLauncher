@@ -85,7 +85,7 @@ data class LauncherSettings(
     val themeId: String = "",
     /** The self-hosted config server (layouts and themes), e.g. "http://192.168.1.20:8080"; empty when none. */
     val configServerUrl: String = "",
-    /** The config server's admin token, needed for settings backups and the parked car when the server has one. */
+    /** The config server's token, needed for settings backups and the parked car (see its README). */
     val configServerKey: String = "",
     val hideSystemBars: Boolean = true,
     val mediaSource: MediaSourcePreference = MediaSourcePreference.WAVELENGTH_FIRST,

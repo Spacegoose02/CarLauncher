@@ -1,8 +1,11 @@
 package com.spacegoose.carlauncher
 
+import com.spacegoose.carlauncher.vehicle.obd.AlertState
+import com.spacegoose.carlauncher.vehicle.obd.ObdAlerts
 import com.spacegoose.carlauncher.vehicle.obd.ObdPid
 import com.spacegoose.carlauncher.vehicle.obd.ObdProtocol
 import com.spacegoose.carlauncher.vehicle.obd.ObdReading
+import com.spacegoose.carlauncher.vehicle.obd.TroubleCodeReport
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -51,6 +54,27 @@ class ObdProtocolTest {
         assertEquals(12.6f, ObdProtocol.parseVoltage("12.6V\r\r>")!!, 0.001f)
         assertEquals(14f, ObdProtocol.parseVoltage("14V>")!!, 0.001f)
         assertNull(ObdProtocol.parseVoltage("?>"))
+    }
+
+    @Test fun engineOffIsNotABatteryThatStoppedCharging() {
+        // The adapter stays powered with the ignition off: the car goes quiet, the voltage keeps coming.
+        var reading = ObdReading(rpm = 750, speedKmh = 0, batteryVolts = 14.1f)
+        var state = AlertState()
+        for (missed in 1..30) {
+            reading = ObdProtocol.apply(reading, ObdPid.RPM, "NO DATA\r\r>")
+            reading = reading.copy(batteryVolts = if (missed % 2 == 0) 12.4f else 12.5f)
+            reading = ObdProtocol.afterSilence(reading, missed)
+            val step = ObdAlerts.step(state, reading, TroubleCodeReport(), missed * 5_000L, imperial = true)
+            state = step.state
+            assertEquals(emptyList<String>(), step.speak)
+        }
+        assertNull(reading.rpm)
+        assertEquals(12.4f, reading.batteryVolts!!, 0.001f)
+    }
+
+    @Test fun oneMissedRoundKeepsTheReading() {
+        val reading = ObdReading(rpm = 2000, speedKmh = 80)
+        assertEquals(reading, ObdProtocol.afterSilence(reading, 1))
     }
 
     @Test fun noConnection() {

@@ -48,7 +48,19 @@ and three themes, to start from.
 | `PORT` | `8080` | Port inside the container. |
 | `DATA_DIR` | `/data` | Where the JSON files live. Mount a volume here. |
 | `PUID` / `PGID` | `1000` / `1000` | User and group that own `/data` and run the server (Unraid: `99` / `100`). |
-| `ADMIN_TOKEN` | empty | When set, the editor asks for this token before saving or deleting. The launcher only reads, so it never needs it. |
+| `ADMIN_TOKEN` | empty | When set, the editor asks for this token before saving or deleting, and the launcher needs it for its settings backups and the parked car: enter it under **Settings → Config server → Server token**, or backups stop. Layouts and themes reach the launcher without it. Left empty, see [The token](#the-token). |
+
+### The token
+
+Settings backups and the parked car show where you live, work and park, so reading them **always** takes a token.
+If you didn't set `ADMIN_TOKEN`, the server makes one on its first start. Find it in the container's log
+(`docker logs carlauncher-config`) or in `token.txt` in the data folder. You need it to:
+
+- open the parked spot and backups under **Car** in the editor, and
+- restore a backup in the launcher (**Settings → Config server → Server token**).
+
+Without `ADMIN_TOKEN`, the launcher can still *send* backups with no token, and anyone on your network can edit
+layouts and themes. Set `ADMIN_TOKEN` to lock those too. Other websites can't read from or change this server.
 
 ## In the launcher
 
@@ -141,9 +153,9 @@ A **theme** is a set of colours:
 | `DELETE /api/backups/{id}` | Delete a backup |
 | `GET`, `PUT`, `DELETE /api/parking` | Where the car was last parked: `{ lat, lon, at, device }` |
 
-`PUT`, `DELETE` and `POST /api/import` need `Authorization: Bearer <ADMIN_TOKEN>` when a token is set. Backups and
-parking are personal, so with a token set, reading them needs it too; enter it in the launcher under
-**Settings → Config server → Admin token**. The **Car** button in the editor shows the parked spot and the backups.
+`PUT`, `DELETE` and `POST /api/import` need `Authorization: Bearer <ADMIN_TOKEN>` when a token is set.
+Reading or deleting backups and parking always needs a token: `ADMIN_TOKEN`, or the one the server made (see
+[The token](#the-token)). Enter it in the launcher under **Settings → Config server → Server token**. The **Car** button in the editor shows the parked spot and the backups.
 
 ## Develop
 

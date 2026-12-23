@@ -4,7 +4,10 @@ import com.spacegoose.carlauncher.maps.osm.CameraAlerts
 import com.spacegoose.carlauncher.maps.osm.CameraKind
 import com.spacegoose.carlauncher.maps.osm.Geo
 import com.spacegoose.carlauncher.maps.osm.HeadingTracker
+import com.spacegoose.carlauncher.maps.osm.MapExtrasSettings
 import com.spacegoose.carlauncher.maps.osm.MapRegionListing
+import com.spacegoose.carlauncher.maps.osm.MapSettingsBackup
+import com.spacegoose.carlauncher.maps.osm.OfflineMapUse
 import com.spacegoose.carlauncher.maps.osm.OverpassCameras
 import com.spacegoose.carlauncher.maps.osm.SpeedCamera
 import com.spacegoose.carlauncher.vehicle.GeoPoint
@@ -16,6 +19,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MapExtrasTest {
+    @Test fun mapSettingsSurviveABackup() {
+        val mine = MapExtrasSettings(
+            cameraAlerts = false, cameraSound = false, offlineUse = OfflineMapUse.ALWAYS, traffic = true, tomTomKey = "abc",
+            navVoice = false, speedLimit = false, streetNames = false, roadAlerts = false, roadAlertSound = true,
+        )
+        val saved = MapSettingsBackup.export(mine)
+        assertEquals(10, MapSettingsBackup.count(saved))
+        assertEquals(mine, MapSettingsBackup.restore(MapExtrasSettings(), saved))
+        // A backup from before map settings were in it leaves them alone.
+        assertEquals(mine, MapSettingsBackup.restore(mine, kotlinx.serialization.json.JsonObject(emptyMap())))
+    }
+
     private val here = GeoPoint(40.0, -75.0)
     /** About 300 m due north of [here]. */
     private val north = GeoPoint(40.0027, -75.0)

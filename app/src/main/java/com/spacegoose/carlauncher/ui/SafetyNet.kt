@@ -134,7 +134,7 @@ internal fun BackupSection(
                 val result = onList()
                 backups = result.getOrNull()
                 listError = result.exceptionOrNull()?.let { e ->
-                    if (e is com.spacegoose.carlauncher.integrations.NeedsKeyException) "The server needs its admin token: add it below the address."
+                    if (e is com.spacegoose.carlauncher.integrations.NeedsKeyException) "The server needs its token: add it below the address. It's the admin token you chose, or the one in the server's log."
                     else "Couldn't list backups: ${e.message}"
                 }
             }

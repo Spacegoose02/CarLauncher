@@ -454,7 +454,7 @@ private fun ConfigServer(
     status?.let { Hint(it) }
 }
 
-/** The config server's admin token, for backups and the parked car on a server that has one. */
+/** The config server's token: the admin token when it has one, or the one it made to protect backups. */
 @Composable
 private fun ServerKey(saved: String, onSave: (String) -> Unit) {
     var text by remember(saved) { mutableStateOf(saved) }
@@ -462,7 +462,7 @@ private fun ServerKey(saved: String, onSave: (String) -> Unit) {
     OutlinedTextField(
         value = text,
         onValueChange = { text = it },
-        label = { Text("Admin token (only if the server has one)") },
+        label = { Text("Server token (for backups and the parked car)") },
         singleLine = true,
         visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
