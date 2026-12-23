@@ -49,7 +49,6 @@ import android.os.SystemClock
 import com.spacegoose.carlauncher.daynight.SunPosition
 import com.spacegoose.carlauncher.phone.QuickContact
 import com.spacegoose.carlauncher.settings.DrivingMode
-import com.spacegoose.carlauncher.vehicle.DrivingState
 import com.spacegoose.carlauncher.vehicle.obd.PairedDevice
 import com.spacegoose.carlauncher.vehicle.obd.TroubleCodeReport
 
@@ -92,23 +91,17 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
         SunPosition.isNight(p?.lat, p?.lon, now)
     }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.Eagerly, SunPosition.isNight(null, null, System.currentTimeMillis()))
 
-    private val drivingState = DrivingState()
+    /** Whether the car counts as moving: on above 12 km/h, off after a minute stopped. */
+    val moving: StateFlow<Boolean> = graph.drive.moving
 
     /** Bigger buttons: always, or while the car is moving, depending on the driving mode setting. */
-    val drivingMode: StateFlow<Boolean> = combine(settings, speed) { s, reading ->
-        val moving = drivingState.update(reading?.metersPerSecond, SystemClock.elapsedRealtime())
+    val drivingMode: StateFlow<Boolean> = combine(settings, moving) { s, moving ->
         when (s.drivingMode) {
             DrivingMode.OFF -> false
             DrivingMode.ALWAYS -> true
             DrivingMode.WHEN_MOVING -> moving
         }
     }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.Eagerly, false)
-
-    private val parkedState = DrivingState()
-
-    /** Moving by the same rule as driving mode (on above 12 km/h, off after a minute stopped). */
-    val moving: StateFlow<Boolean> = speed.map { parkedState.update(it?.metersPerSecond, SystemClock.elapsedRealtime()) }
-        .distinctUntilChanged().stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     /** The trip computer. */
     val trip = graph.trips.trip

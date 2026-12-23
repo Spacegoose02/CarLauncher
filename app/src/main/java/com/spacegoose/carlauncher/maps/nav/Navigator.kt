@@ -102,7 +102,7 @@ class Navigator(context: Context, private val scope: CoroutineScope, private val
         saveRecents()
     }
 
-    /** Called with each GPS fix while the map is showing. */
+    /** Called with each GPS fix, whether or not the map is showing. */
     fun onPosition(p: GeoPoint, heading: Double?, speedMps: Double) {
         lastPosition = p
         lastHeading = heading

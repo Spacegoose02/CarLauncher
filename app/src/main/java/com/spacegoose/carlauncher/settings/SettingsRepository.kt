@@ -13,6 +13,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStore
 import com.spacegoose.carlauncher.maps.MapApp
 import com.spacegoose.carlauncher.maps.MapLaunchMode
+import com.spacegoose.carlauncher.maps.osm.MapSettingsBackup
 import com.spacegoose.carlauncher.vehicle.SpeedUnit
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -97,7 +98,7 @@ class SettingsRepository(context: Context) {
             prefs.clear()
             for ((k, v) in keep) prefs[k as Preferences.Key<Any>] = v
             for ((name, raw) in settings) {
-                if (name in NOT_BACKED_UP) continue
+                if (name in NOT_BACKED_UP || name.startsWith(MapSettingsBackup.PREFIX)) continue
                 val entry = raw as? JsonObject ?: continue
                 val v = entry["v"] ?: continue
                 val ok = runCatching {

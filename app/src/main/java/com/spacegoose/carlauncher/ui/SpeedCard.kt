@@ -104,7 +104,7 @@ fun SpeedCard(
                     Text(
                         when (status) {
                             SourceStatus.UNAVAILABLE -> "GPS is off"
-                            SourceStatus.WAITING -> "No GPS fix yet"
+                            SourceStatus.WAITING -> "No GPS signal"
                             else -> unit.label
                         },
                         fontSize = small,

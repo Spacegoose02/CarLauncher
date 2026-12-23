@@ -17,7 +17,8 @@ maps/osm    The built-in OpenStreetMap map's extras, all held by MapExtras: Offl
             RoadTile grid), RoadDataRepository (fetches ~1 km squares around the car and keeps them in files/roads)
 maps/nav    Turn-by-turn on the built-in map: Route/OsrmRoutes (pure: OSRM steps, polyline), Guidance (pure: Instructions,
             RouteTracker for progress and leaving the route, VoicePrompts for when to speak), PlaceSearch (pure: Photon),
-            Navigator (state, rerouting, text-to-speech, recent places, resumes after a restart)
+            Navigator (state, rerouting, text-to-speech, recent places, resumes after a restart), fed by
+            MapExtras from the GPS rather than by the map on screen, so directions go on behind other apps
 media/      MediaRepository (Wavelength via MediaBrowserCompat + other apps via MediaSessionManager),
             chooseMediaSource (pure), WavelengthWidgetHost (AppWidgetHost), MediaNotificationListener
 vehicle/    VehicleDataSource interface, GpsSpeedSource, DrivingState (pure: "is the car moving" for bigger buttons)

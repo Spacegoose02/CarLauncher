@@ -7,6 +7,8 @@ services:
       - "8080:8080"
     environment:
       # Set a token to stop anyone else on your network from changing layouts. Leave empty for no password.
+      # If you set one, enter it in the launcher too (Settings, Config server), or its backups stop.
+      # Reading backups and the parked car always takes a token: with this empty, see `docker logs carlauncher-config`.
       ADMIN_TOKEN: ""
     volumes:
       - ./data:/data

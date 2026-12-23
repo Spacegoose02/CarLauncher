@@ -13,6 +13,8 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStore
+import com.spacegoose.carlauncher.CarLauncherApp
+import com.spacegoose.carlauncher.maps.nav.NavStatus
 import com.spacegoose.carlauncher.vehicle.GeoPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,6 +23,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
@@ -214,6 +217,27 @@ class MapExtras private constructor(context: Context) {
     val cameras = SpeedCameraRepository(context, scope, online)
     val roads = RoadDataRepository(context, scope, online)
     val navigator = com.spacegoose.carlauncher.maps.nav.Navigator(context, scope, online)
+
+    init {
+        // Directions follow the car from here rather than from the map on screen, so they are still spoken (and the
+        // route still found again) behind a full-screen app or with the map swapped out.
+        (context.applicationContext as? CarLauncherApp)?.graph?.let { graph ->
+            val heading = HeadingTracker()
+            scope.launch(Dispatchers.Main.immediate) {
+                graph.vehicle.position.collect { p ->
+                    if (p != null) {
+                        val speed = graph.vehicle.speed.value?.metersPerSecond ?: 0f
+                        navigator.onPosition(p, heading.update(p), speed.toDouble())
+                    }
+                }
+            }
+            scope.launch(Dispatchers.Main.immediate) {
+                navigator.state.map { it != null && it.status != NavStatus.ARRIVED }.distinctUntilChanged()
+                    .collect { graph.drive.navigationChanged(it) }
+            }
+        }
+        scope.launch { settings.settings.collect { navigator.voice = it.navVoice } }
+    }
 
     fun updateSettings(transform: (MapExtrasSettings) -> MapExtrasSettings) {
         scope.launch { settings.update(transform) }

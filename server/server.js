@@ -10,6 +10,8 @@ const crypto = require('node:crypto');
 const PORT = Number(process.env.PORT || 8080);
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, 'data'));
 const ADMIN_TOKEN = process.env.ADMIN_TOKEN || '';
+/** With no ADMIN_TOKEN, the token made on first start that protects the backups and the parked car. */
+let madeToken = '';
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const SEED_DIR = path.join(__dirname, 'seed');
 
@@ -240,8 +242,23 @@ function removeOne(kind, id) {
   return true;
 }
 
+/**
+ * Backups and the parked car say where someone lives and works, so reading them always takes a token. When none was
+ * chosen, one is made on the first start and kept in the data folder.
+ */
+function initToken() {
+  if (ADMIN_TOKEN) return;
+  const f = path.join(DATA_DIR, 'token.txt');
+  try { madeToken = fs.readFileSync(f, 'utf8').trim(); } catch {}
+  if (madeToken) return;
+  madeToken = crypto.randomBytes(8).toString('hex').match(/.{4}/g).join('-');
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.writeFileSync(f, madeToken + '\n', { mode: 0o600 });
+}
+
 /** First start: create the data folders and copy in the launcher's built-in layouts and a few themes. */
 function initData() {
+  initToken();
   for (const kind of Object.keys(KINDS)) {
     const d = dir(kind);
     const fresh = !fs.existsSync(d);
@@ -281,7 +298,7 @@ function validateBackup(o, id) {
   if (!o.settings || typeof o.settings !== 'object' || Array.isArray(o.settings)) errors.push('settings must be an object');
   if (errors.length) throw new ValidationError(errors);
   const device = typeof o.device === 'string' && o.device.trim() ? o.device.trim().slice(0, 80) : id;
-  return { format: BACKUP_FORMAT, formatVersion: Number(o.formatVersion) || 1, id, device, app: typeof o.app === 'string' ? o.app.slice(0, 40) : undefined, savedAt: new Date().toISOString(), settings: o.settings };
+  return { format: BACKUP_FORMAT, formatVersion: Number(o.formatVersion) || 1, id, device, app: typeof o.app === 'string' ? o.app.slice(0, 40) : undefined, savedAt: new Date().toISOString(), settings: o.settings, ...(o.extras && typeof o.extras === 'object' && !Array.isArray(o.extras) ? { extras: o.extras } : {}) };
 }
 
 function listBackups() {
@@ -414,18 +431,33 @@ function send(res, status, body, headers = {}) {
   res.writeHead(status, {
     'Content-Type': json ? 'application/json; charset=utf-8' : 'text/plain; charset=utf-8',
     'Cache-Control': 'no-store',
-    'Access-Control-Allow-Origin': '*',
     ...headers,
   });
   res.end(data);
 }
 
-function authorized(req) {
-  if (!ADMIN_TOKEN) return true;
+function hasToken(req, token) {
   const h = req.headers.authorization || '';
   const given = Buffer.from(h.startsWith('Bearer ') ? h.slice(7) : '');
-  const want = Buffer.from(ADMIN_TOKEN);
+  const want = Buffer.from(token);
   return given.length === want.length && crypto.timingSafeEqual(given, want);
+}
+
+/** May change layouts and themes: anyone, unless an admin token was set. */
+const authorized = (req) => !ADMIN_TOKEN || hasToken(req, ADMIN_TOKEN);
+
+/** May read or delete backups and the parked car: always takes a token. */
+const authorizedPrivate = (req) => hasToken(req, ADMIN_TOKEN || madeToken);
+
+const needsToken = (res) => send(res, 401, {
+  error: ADMIN_TOKEN ? 'admin token required' : "token required: it is in the server's log and in token.txt in the data folder",
+});
+
+/** Sent by a page on another site. The launcher sends no Origin, and the editor sends this server's own. */
+function fromAnotherSite(req) {
+  const origin = req.headers.origin;
+  if (!origin) return false;
+  try { return new URL(origin).host !== req.headers.host; } catch { return true; }
 }
 
 function readBody(req, limit = 256 * 1024) {
@@ -469,12 +501,8 @@ async function handle(req, res) {
   const url = new URL(req.url, 'http://localhost');
   const p = url.pathname.replace(/\/+$/, '') || '/';
 
-  if (req.method === 'OPTIONS') {
-    return send(res, 204, '', {
-      'Access-Control-Allow-Methods': 'GET, PUT, POST, DELETE, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type, Authorization, If-None-Match',
-    });
-  }
+  // No CORS headers anywhere, so other websites can't read the answers; and they can't change anything either.
+  if (!['GET', 'HEAD'].includes(req.method) && fromAnotherSite(req)) return send(res, 403, { error: 'not allowed from another site' });
   if (p === '/healthz') return send(res, 200, { ok: true });
 
   // Everything the launcher needs, in one request. With ?wait=N and the revision it already has (in
@@ -498,7 +526,7 @@ async function handle(req, res) {
     lastSeen = { at: new Date().toISOString(), rev };
     const etag = { ETag: `"${rev}"` };
     if (since && since === rev) {
-      res.writeHead(304, { ...etag, 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' });
+      res.writeHead(304, { ...etag, 'Cache-Control': 'no-store' });
       return res.end();
     }
     return send(res, 200, { formatVersion: FORMAT_VERSION, revision: rev, layouts: readAll('layouts'), themes: readAll('themes') }, etag);
@@ -542,10 +570,11 @@ async function handle(req, res) {
     return send(res, 200, runImport(await readBody(req, 1024 * 1024), conflict));
   }
 
-  // Settings backups and the parked car are personal: with an admin token set, reading them needs it too.
+  // Settings backups and the parked car are personal: reading them always needs a token. With no admin token set, the
+  // launcher may still send them without one, so its backups keep working.
   const b = p.match(/^\/api\/backups(?:\/([^/]+))?$/);
   if (b) {
-    if (!authorized(req)) return send(res, 401, { error: 'admin token required' });
+    if (!(req.method === 'PUT' ? authorized : authorizedPrivate)(req)) return needsToken(res);
     const id = b[1] && decodeURIComponent(b[1]);
     if (id !== undefined && !ID_RE.test(id)) {
       return send(res, 400, { error: 'id must be lowercase letters, digits, - or _ (64 at most)' });
@@ -570,7 +599,7 @@ async function handle(req, res) {
     return send(res, 405, { error: 'method not allowed' });
   }
   if (p === '/api/parking') {
-    if (!authorized(req)) return send(res, 401, { error: 'admin token required' });
+    if (!(req.method === 'PUT' ? authorized : authorizedPrivate)(req)) return needsToken(res);
     if (req.method === 'GET') {
       const spot = readJson(parkingFile());
       return spot ? send(res, 200, spot) : send(res, 404, { error: 'no parked car yet' });
@@ -648,6 +677,7 @@ if (require.main === module) {
   initData();
   createServer().listen(PORT, () => {
     console.log(`Car Launcher config server on port ${PORT}, data in ${DATA_DIR}${ADMIN_TOKEN ? ', editing needs the admin token' : ''}`);
+    if (madeToken) console.log(`Token for reading settings backups and the parked car: ${madeToken}`);
   });
 }
 

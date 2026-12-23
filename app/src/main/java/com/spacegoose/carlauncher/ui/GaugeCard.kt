@@ -139,7 +139,7 @@ fun GaugeCard(
                 Text(
                     when (status) {
                         SourceStatus.UNAVAILABLE -> "GPS is off"
-                        SourceStatus.WAITING -> "No GPS fix yet"
+                        SourceStatus.WAITING -> "No GPS signal"
                         else -> unit.label + (rpm?.let { "  ·  $it rpm" } ?: "")
                     },
                     fontSize = small,

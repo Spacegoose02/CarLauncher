@@ -126,6 +126,8 @@ class Elm327Source(context: Context) {
         job?.cancel()
         job = null
         closeLink()
+        // Nothing is being read any more, so the last values mustn't pass for live ones.
+        _reading.value = ObdReading()
     }
 
     private suspend fun CoroutineScope.connectLoop(endpoint: ObdEndpoint) {
@@ -180,6 +182,7 @@ class Elm327Source(context: Context) {
         ObdProtocol.SETUP.forEach { command(s, it, if (it == "ATZ") RESET_TIMEOUT_MS else TIMEOUT_MS) }
         var reading = ObdReading()
         var round = 0
+        var missed = 0
         var can: Boolean? = null
         var askedProtocol = false
         var nextMonitorAt = 0L
@@ -209,6 +212,9 @@ class Elm327Source(context: Context) {
                 if (next.odometerKm == null) odometerSupported = false
                 reading = next
             }
+            missed = if (answered) 0 else missed + 1
+            reading = ObdProtocol.afterSilence(reading, missed)
+            if (!isActive) return // stopped meanwhile: leave the reading cleared
             _reading.value = reading
             if (answered) _history.update { it.add(reading, now0) }
             _status.value = if (answered) ObdStatus.CONNECTED else ObdStatus.NO_CAR

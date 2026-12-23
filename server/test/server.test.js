@@ -232,3 +232,49 @@ test('the parked car is saved and read back', async () => {
   const bad = await fetch(`${base}/api/parking`, { method: 'PUT', body: JSON.stringify({ lat: 200, lon: 0 }), headers: auth });
   assert.strictEqual(bad.status, 400);
 });
+
+test('other websites can neither read answers nor change anything', async () => {
+  const other = { ...auth, Origin: 'https://example.com' };
+  const read = await fetch(`${base}/api/parking`, { headers: other });
+  assert.strictEqual(read.headers.get('access-control-allow-origin'), null);
+  const theirs = await fetch(`${base}/api/import`, { method: 'POST', body: '[]', headers: other });
+  assert.strictEqual(theirs.status, 403);
+  // The editor's own page sends an Origin too: this server's.
+  const own = await fetch(`${base}/api/parking`, { method: 'DELETE', headers: { ...auth, Origin: base } });
+  assert.strictEqual(own.status, 204);
+});
+
+test('with no admin token, a made one protects reading backups and parking', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clcfg-open-'));
+  const { spawn } = require('node:child_process');
+  const port = 20000 + Math.floor(Math.random() * 20000);
+  const env = { ...process.env, DATA_DIR: dir, ADMIN_TOKEN: '', PUID: '', PORT: String(port) };
+  const child = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env });
+  try {
+    let log = '';
+    await new Promise((resolve, reject) => {
+      child.stdout.on('data', (d) => { log += d; if (/Token for/.test(log)) resolve(); });
+      child.on('exit', () => reject(new Error('server stopped')));
+    });
+    const token = fs.readFileSync(path.join(dir, 'token.txt'), 'utf8').trim();
+    assert.ok(log.includes(token));
+    const url = `http://127.0.0.1:${port}/api`;
+    const body = JSON.stringify({ format: 'carlauncher-settings', settings: {}, extras: { orientation: 'AUTO' } });
+    // A launcher without the token goes on backing up, but nobody can read it back without one.
+    assert.strictEqual((await fetch(`${url}/backups/car`, { method: 'PUT', body })).status, 201);
+    assert.strictEqual((await fetch(`${url}/parking`, { method: 'PUT', body: '{"lat":1,"lon":2}' })).status, 200);
+    for (const p of ['backups', 'backups/car', 'parking']) {
+      assert.strictEqual((await fetch(`${url}/${p}`)).status, 401);
+      assert.strictEqual((await fetch(`${url}/${p}`, { headers: { Authorization: `Bearer ${token}` } })).status, 200);
+    }
+    const back = await (await fetch(`${url}/backups/car`, { headers: { Authorization: `Bearer ${token}` } })).json();
+    assert.deepStrictEqual(back.extras, { orientation: 'AUTO' });
+    assert.strictEqual((await fetch(`${url}/parking`, { method: 'DELETE' })).status, 401);
+    // Layouts stay open to edit, as before.
+    const layout = JSON.stringify({ name: 'Mine', columns: [{ rows: [{ widgets: ['CLOCK'] }] }] });
+    assert.strictEqual((await fetch(`${url}/layouts/mine`, { method: 'PUT', body: layout })).status, 201);
+  } finally {
+    child.kill();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -2,7 +2,11 @@ package com.spacegoose.carlauncher.config
 
 import android.content.Context
 import android.os.Build
+import com.spacegoose.carlauncher.extras.ExtrasSettingsRepository
 import com.spacegoose.carlauncher.integrations.Http
+import com.spacegoose.carlauncher.integrations.NeedsKeyException
+import com.spacegoose.carlauncher.maps.osm.MapExtrasSettingsRepository
+import com.spacegoose.carlauncher.maps.osm.MapSettingsBackup
 import com.spacegoose.carlauncher.settings.LauncherSettings
 import com.spacegoose.carlauncher.settings.SettingsRepository
 import com.spacegoose.carlauncher.vehicle.ParkedSpot
@@ -15,9 +19,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -43,6 +49,8 @@ class CarSync(
     parking: ParkingRepository,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val extras = ExtrasSettingsRepository(context)
+    private val mapSettings = MapExtrasSettingsRepository(context)
     private val json = Json { ignoreUnknownKeys = true }
     private var latest = LauncherSettings()
 
@@ -62,7 +70,8 @@ class CarSync(
         scope.launch { settings.settings.collect { latest = it } }
         // Back up a little after the settings stop changing, so a run of edits makes one upload.
         scope.launch {
-            settings.settings.drop(1).distinctUntilChanged().debounce(AUTO_BACKUP_AFTER_MS).collect { s ->
+            combine(settings.settings, mapSettings.settings) { s, map -> s to map }
+                .drop(1).distinctUntilChanged().debounce(AUTO_BACKUP_AFTER_MS).collect { (s, _) ->
                 if (s.configServerUrl.isNotBlank()) backup(quiet = true)
             }
         }
@@ -73,24 +82,28 @@ class CarSync(
 
     private fun id(text: String) = URLEncoder.encode(text, "UTF-8")
 
-    /** Saves the settings to the server. [quiet] keeps a failed automatic backup out of the status line. */
+    /** Saves the settings to the server. [quiet] keeps an automatic backup that found no connection out of the status line. */
     suspend fun backup(quiet: Boolean = false): Boolean {
         val base = base() ?: return false
         val key = latest.configServerKey
         return try {
-            val saved = settings.exportJson()
+            val saved = JsonObject(settings.exportJson() + MapSettingsBackup.export(mapSettings.settings.first()))
+            val extrasSaved = extras.exportJson()
             val body = buildJsonObject {
                 put("format", JsonPrimitive("carlauncher-settings"))
                 put("formatVersion", JsonPrimitive(1))
                 put("device", JsonPrimitive(deviceName))
                 put("app", JsonPrimitive("carlauncher"))
                 put("settings", saved)
+                put("extras", extrasSaved)
             }
             withContext(Dispatchers.IO) { Http.send("PUT", "$base/api/backups/${id(deviceId)}", key, body.toString()) }
             _status.value = "Settings backed up to the server just now."
             true
         } catch (e: Exception) {
-            if (!quiet) _status.value = "Backup failed: ${Http.describe(e)}"
+            // No signal is normal in a car, but a missing token never fixes itself: always say so.
+            if (e is NeedsKeyException) _status.value = NEEDS_TOKEN
+            else if (!quiet) _status.value = "Backup failed: ${Http.describe(e)}"
             false
         }
     }
@@ -109,16 +122,19 @@ class CarSync(
         val base = base() ?: return false
         return try {
             val text = withContext(Dispatchers.IO) { Http.send("GET", "$base/api/backups/${id(backupId)}", latest.configServerKey, null) }
-            val saved = text?.let { json.parseToJsonElement(it).jsonObject["settings"] as? JsonObject }
+            val root = text?.let { json.parseToJsonElement(it).jsonObject }
+            val saved = root?.get("settings") as? JsonObject
             if (saved == null) {
                 _status.value = "That backup is gone from the server."
                 return false
             }
-            val count = settings.importJson(saved)
+            val count = settings.importJson(saved) + MapSettingsBackup.count(saved)
+            mapSettings.update { MapSettingsBackup.restore(it, saved) }
+            (root["extras"] as? JsonObject)?.let { extras.importJson(it) }
             _status.value = "Restored $count settings from the backup."
             true
         } catch (e: Exception) {
-            _status.value = "Restore failed: ${Http.describe(e)}"
+            _status.value = if (e is NeedsKeyException) NEEDS_TOKEN else "Restore failed: ${Http.describe(e)}"
             false
         }
     }
@@ -133,10 +149,11 @@ class CarSync(
                 put("device", JsonPrimitive(deviceName))
             }
             withContext(Dispatchers.IO) { Http.send("PUT", "$base/api/parking", latest.configServerKey, body.toString()) }
-        }
+        }.onFailure { if (it is NeedsKeyException) _status.value = NEEDS_TOKEN }
     }
 
     private companion object {
         const val AUTO_BACKUP_AFTER_MS = 30_000L
+        const val NEEDS_TOKEN = "Not backed up or restored: the server needs its token. Add it below the server address."
     }
 }
