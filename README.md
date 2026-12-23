@@ -149,7 +149,8 @@ Everything is sized for driving: touch targets are at least 64 dp and the text i
   Tap one for **Read aloud** and one-tap quick replies. While moving, the text is hidden and only read aloud.
 - **Calls.** A ringing call covers the dashboard with the caller's name and huge Answer and Decline buttons.
 - **Quick controls.** Volume and brightness sliders and Wi-Fi, Bluetooth and hotspot tiles, from the dock.
-- **Voice.** The mic in the dock opens the voice assistant ("navigate home", "call Mom").
+- **Voice.** The mic in the dock talks to [Claude](#talk-to-claude) once you've added a key, and otherwise opens the
+  device's own voice assistant ("navigate home", "call Mom").
 - **Car start.** When the car starts (a reboot, or a head unit waking after two minutes or more asleep), the
   launcher comes to the front and can open the map and resume the music (**Settings → Driving**).
 - **Parked.** Parked and untouched for a minute, a big clock with the date, weather and song covers the dashboard
@@ -162,6 +163,35 @@ Everything is sized for driving: touch targets are at least 64 dp and the text i
 | ![Navigating: the next turn has taken the clock's place, and a check engine chip is in the dock](docs/screenshots/dashboard-navigating.png) | ![A message from Alex with Read aloud and quick replies; the text is hidden while driving](docs/screenshots/message.png) |
 | ![Quick controls: volume and brightness sliders, Wi-Fi, Bluetooth and hotspot tiles](docs/screenshots/quick-controls.png) | ![Incoming call screen with big Decline and Answer buttons](docs/screenshots/incoming-call.png) |
 | ![The full-screen player](docs/screenshots/now-playing.png) | ![The parked clock with the date, weather and the song playing](docs/screenshots/parked-clock.png) |
+
+## Talk to Claude
+
+Add your own Claude API key (from console.anthropic.com) in **Settings → Claude** and the mic button talks to Claude,
+which can run the launcher and answer questions about the car:
+
+- "Take me home and play something."
+- "Why is my engine light on?" or "When is my oil due?"
+- "Find a gas station and take me to the closest one."
+- "Read my messages", then "Tell Alex I'm on my way."
+- "Call Mom", "Turn it down to 30 percent", "Open Spotify."
+
+![The assistant asking whether to call Mom, with big No and Yes buttons](docs/screenshots/assistant.png)
+
+![Claude explaining a P0420 engine code in plain words beside the map](docs/screenshots/assistant-reply.png)
+
+Replies are spoken, and the mic opens again when Claude asks something back. Before a call, a message reply, clearing
+engine codes or recording maintenance, the launcher itself asks you to say or tap **Yes**. Directions use the
+launcher's own map, or Waze or Google Maps when the map box is set to something else or you name one.
+
+It needs a signal, the microphone permission (asked for the first time) and speech recognition on the device, which the
+Google app provides on most head units. Without a signal, tap **Use this device's assistant**.
+
+What you say goes to your device's speech recognition and then to Claude, along with the car's name, readings, engine
+codes, mileage and maintenance, the trip, the song, directions, weather, scores, who your waiting messages are from, and
+any places, contacts or apps found for you. Your GPS position isn't sent to Claude, though the weather's place name shows
+the area. Neither is what your messages say (the launcher reads those out itself) or the rest of your contacts. It's
+billed to your key, which stays on the device. To keep the device's own assistant on the mic, turn off
+**The mic button talks to Claude**.
 
 ## Your car: live data, engine codes and maintenance
 
@@ -177,7 +207,7 @@ trouble codes and the check engine light. When the light is on, the car data car
 engine** with the code. Codes are described in plain words (common generic codes are described; maker-specific
 ones say which system they're about). **Clear codes** asks first and only works with the car stopped.
 
-With your own Claude API key in **Settings → Explain trouble codes with Claude**, each code also gets an
+With your own Claude API key in **Settings → Claude**, each code also gets an
 **Explain** button: what it means for your car, the likely causes and how urgent it is. Only the code, its generic
 description, your car's name and the light's state are sent, and it's billed to your key, which stays on the device.
 

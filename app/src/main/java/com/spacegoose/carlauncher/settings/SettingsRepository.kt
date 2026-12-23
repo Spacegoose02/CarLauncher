@@ -173,6 +173,7 @@ class SettingsRepository(context: Context) {
         val CAR_NAME = stringPreferencesKey("car_name")
         val OBD_ALERTS = booleanPreferencesKey("obd_spoken_alerts")
         val AI_KEY = stringPreferencesKey("ai_api_key")
+        val CLAUDE_VOICE = booleanPreferencesKey("claude_voice")
         val GLASS_MAP = booleanPreferencesKey("glass_over_map")
         val PROJECTION_BUTTONS = booleanPreferencesKey("projection_buttons")
         val ANDROID_AUTO_APP = stringPreferencesKey("android_auto_app")
@@ -232,6 +233,7 @@ class SettingsRepository(context: Context) {
             carName = p[Keys.CAR_NAME] ?: d.carName,
             obdSpokenAlerts = p[Keys.OBD_ALERTS] ?: d.obdSpokenAlerts,
             aiApiKey = p[Keys.AI_KEY] ?: d.aiApiKey,
+            claudeVoice = p[Keys.CLAUDE_VOICE] ?: d.claudeVoice,
             glassOverMap = p[Keys.GLASS_MAP] ?: d.glassOverMap,
             projectionButtons = p[Keys.PROJECTION_BUTTONS] ?: d.projectionButtons,
             androidAutoApp = p[Keys.ANDROID_AUTO_APP] ?: d.androidAutoApp,
@@ -289,6 +291,7 @@ class SettingsRepository(context: Context) {
         p[Keys.CAR_NAME] = s.carName
         p[Keys.OBD_ALERTS] = s.obdSpokenAlerts
         p[Keys.AI_KEY] = s.aiApiKey
+        p[Keys.CLAUDE_VOICE] = s.claudeVoice
         p[Keys.GLASS_MAP] = s.glassOverMap
         p[Keys.PROJECTION_BUTTONS] = s.projectionButtons
         p[Keys.ANDROID_AUTO_APP] = s.androidAutoApp

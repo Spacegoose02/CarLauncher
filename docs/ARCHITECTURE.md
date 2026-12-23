@@ -32,6 +32,10 @@ vehicle/maintenance  Maintenance (pure: due by distance or date), MaintenanceRep
 vehicle/    CarPhotoStore (ML Kit subject segmentation, BackgroundRemoval as the pure fallback)
 daynight/   SunPosition (pure: sun elevation, so ThemeMode.AUTO_SUN goes dark at sunset)
 phone/      ContactsRepository: favourite/frequent contacts, calling, finding the dialer or BT phone app
+assistant/  The mic button's Claude assistant. CarAssistant (listen, ask, confirm, speak; plain interfaces, so it's unit
+            tested), ClaudeConversation (the tool loop on the person's own key), AssistantTools (pure: the tools and
+            reading calls to them), CarBriefing (pure: the car's state in words, sent with each thing said), SpokenWords
+            (pure: yes or no, matching names), SpeechInput (SpeechRecognizer), LauncherHands (does it, on the view model)
 automation/ CarStart (boot, screen-on after a long sleep, power back: bring the dashboard up), CarStartRules (pure)
 apps/       AppRepository: installed apps, icons, launching
 projection/ Projection (pure: which installed app the Android Auto and CarPlay buttons open)
@@ -100,5 +104,9 @@ Wavelength also has a `NowPlayingWidget` app widget. `WavelengthWidgetHost` host
   the bottom dock. Narrow windows always use the bottom dock. **Glass over the map** draws the map module full screen
   behind the cards (`LocalGlassAlpha` makes them see-through); the map's column is then a clear gap that still
   reports its bounds, so the floating map app lands there. `MapBoxControls` draws the tray, Map only and the swap.
+- **Assistant tools**: add a `ToolSpec`, an `AssistantCommand` and its case in `AssistantTools.parse`, then carry it out
+  in `LauncherHands`. Anything that reaches other people or can't be undone goes through `confirm`, so the launcher asks,
+  not Claude. Keep message texts and coordinates out of results and `CarBriefing`; text for the driver's ears only goes in
+  `CommandResult.aloud`.
 - **Profile sync**: everything user-facing is in the one `launcher_settings` DataStore, so export and
   import cover the whole profile.

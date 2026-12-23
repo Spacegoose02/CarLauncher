@@ -50,7 +50,7 @@ private enum class Connection(val label: String) { BLUETOOTH("Bluetooth"), WIFI(
 
 /**
  * Settings for the car: how to reach the OBD-II adapter (Bluetooth, Wi-Fi or USB), spoken alerts, the tank size,
- * the car's name and photo for the My car card, and the optional Claude key for explaining trouble codes.
+ * the car's name and photo for the My car card, and the optional Claude key for the voice assistant and explaining trouble codes.
  */
 @Composable
 internal fun CarSettingsSection(
@@ -162,13 +162,25 @@ internal fun CarSettingsSection(
     Hint("A side-on photo works best. The background is cut out on this device; nothing is uploaded.")
     Action("Maintenance schedule", hooks.onOpenMaintenance)
 
-    Section("Explain trouble codes with Claude")
+    Section("Claude")
     Hint(
-        "Optional. With your own Claude API key (from console.anthropic.com), the engine codes screen gets an Explain " +
-            "button that describes a code in plain words: likely causes and how urgent it is. Only the code, its generic " +
-            "description and your car's name are sent, and each explanation is billed to your key. The key stays on this device."
+        "Optional. With your own Claude API key (from console.anthropic.com), you can talk to Claude with the mic button, and " +
+            "the engine codes screen gets an Explain button. Both are billed to your key, which stays on this device."
     )
     KeyField(settings.aiApiKey) { v -> onChange { it.copy(aiApiKey = v) } }
+    if (settings.aiApiKey.isNotBlank()) {
+        Toggle("The mic button talks to Claude", settings.claudeVoice) { v -> onChange { it.copy(claudeVoice = v) } }
+        Hint(
+            "Ask for directions, music, calls or apps, or about the car. It asks before it calls, replies to a message, clears " +
+                "codes or records maintenance. Turned off, the mic opens this device's own assistant."
+        )
+        Hint(
+            "What you say is sent to Claude with the car's name, readings, codes, mileage and maintenance, the song, directions, " +
+                "weather, scores and who messages are from, plus any places, contacts or apps found for you. Your GPS position, " +
+                "what messages say and the rest of your contacts aren't, though the weather's place name shows the area. Explaining a code sends only the code, its description, the " +
+                "light's state and the car's name."
+        )
+    }
 }
 
 /** A secret, shown as dots, saved on Done or Save. */

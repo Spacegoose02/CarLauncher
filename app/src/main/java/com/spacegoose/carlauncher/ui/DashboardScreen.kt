@@ -1,6 +1,8 @@
 package com.spacegoose.carlauncher.ui
 
+import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
 import android.graphics.Rect
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -43,6 +45,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.coerceIn
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.spacegoose.carlauncher.DashboardViewModel
 import com.spacegoose.carlauncher.layout.DashboardLayout
@@ -137,6 +140,21 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
         if (request != null) {
             pendingWidgetId = id
             bindWidget.launch(request)
+        }
+    }
+    // The mic: Claude once a key is set, asking for the microphone the first time; otherwise the device's assistant.
+    val assistant by vm.assistantState.collectAsStateWithLifecycle()
+    val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        val screen = activity as? ComponentActivity
+        if (allowed && screen != null) vm.talkToClaude(screen) else vm.startVoice(context)
+    }
+    val onVoice: () -> Unit = {
+        val screen = activity as? ComponentActivity
+        when {
+            screen == null || !vm.claudeVoiceOn() -> vm.startVoice(context)
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED ->
+                vm.talkToClaude(screen)
+            else -> microphone.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
     val openMap: () -> Unit = { (activity as? ComponentActivity)?.let(vm::openMap) }
@@ -377,12 +395,28 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
         }
     }
 
+    // With the map floating in its box, overlays stay beside it so the map never covers them: they open
+    // over the widest stretch of columns on one side of the map.
+    fun BoxScope.besideMap(): Modifier {
+        val around = shown.widthAroundMap()
+        return when {
+            !wide -> Modifier.fillMaxSize()
+            // Tall screen: below the map box, which keeps the top.
+            portrait && shown.hasMap -> Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(1f - PortraitMapShare)
+            portrait -> Modifier.fillMaxSize()
+            around == null -> Modifier.fillMaxHeight().fillMaxWidth(OverlayWidthFraction)
+            around.second > around.first ->
+                Modifier.align(Alignment.TopEnd).fillMaxHeight().fillMaxWidth(around.second.coerceAtLeast(MinOverlayFraction))
+            else -> Modifier.fillMaxHeight().fillMaxWidth(around.first.coerceAtLeast(MinOverlayFraction))
+        }
+    }
+
     // Parked and left alone for a minute: the big clock. Any touch on the launcher restarts the wait.
     var touches by remember { mutableIntStateOf(0) }
     // Only while the launcher is in front, so coming back from another app doesn't land on the clock.
     val lifecycle by androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val inFront = lifecycle.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
-    val canRest = inFront && settings.ambientWhenParked && !moving && draft == null && incomingCall == null &&
+    val canRest = inFront && settings.ambientWhenParked && !moving && draft == null && incomingCall == null && assistant == null &&
         !vm.settingsOpen && !vm.drawerOpen && vm.carTab == null && vm.quickState == null && vm.openMessageKey == null
     LaunchedEffect(canRest, touches) {
         if (canRest) {
@@ -488,7 +522,7 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
                                     onOpenMap = openMap,
                                     onLaunch = { vm.launchApp(context, it) },
                                     onRemove = vm::removeFromDock,
-                                    onVoice = { vm.startVoice(context) },
+                                    onVoice = onVoice,
                                     onLongPress = { vm.startEditing(context, chosen, wide) },
                                     pageCount = shown.pageCount,
                                     page = page,
@@ -522,7 +556,7 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
                         // What matters right now (rain, live games, drive times) rides in the dock, so the cards
                         // and the map box never move when it changes.
                         headsUp = headsUp,
-                        onVoice = { vm.startVoice(context) },
+                        onVoice = onVoice,
                         onQuickControls = { vm.openQuickControls(activity) },
                         onHeadsUpTap = onHeadsUpTap,
                         onLongPress = { vm.startEditing(context, chosen, wide) },
@@ -533,19 +567,7 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
                 }
             }
 
-            // With the map floating in its box, overlays stay beside it so the map never covers them: they open
-            // over the widest stretch of columns on one side of the map.
-            val around = shown.widthAroundMap()
-            val overlayModifier = when {
-                !wide -> Modifier.fillMaxSize()
-                // Tall screen: below the map box, which keeps the top.
-                portrait && shown.hasMap -> Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(1f - PortraitMapShare)
-                portrait -> Modifier.fillMaxSize()
-                around == null -> Modifier.fillMaxHeight().fillMaxWidth(OverlayWidthFraction)
-                around.second > around.first ->
-                    Modifier.align(Alignment.TopEnd).fillMaxHeight().fillMaxWidth(around.second.coerceAtLeast(MinOverlayFraction))
-                else -> Modifier.fillMaxHeight().fillMaxWidth(around.first.coerceAtLeast(MinOverlayFraction))
-            }
+            val overlayModifier = besideMap()
             if (vm.drawerOpen) Box(overlayModifier) {
                 AppDrawer(
                     apps = apps,
@@ -723,6 +745,26 @@ fun DashboardScreen(vm: DashboardViewModel, artTint: Color?) {
                 accent = musicTint ?: androidx.compose.material3.MaterialTheme.colorScheme.primary,
                 onWake = { vm.ambientOpen = false },
             )
+        }
+
+        // The voice assistant, beside the map and over whatever else is open.
+        LaunchedEffect(incomingCall != null) { if (incomingCall != null) vm.closeAssistant() }
+        assistant?.let { a ->
+            Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+                Box(besideMap(), contentAlignment = Alignment.BottomCenter) {
+                    AssistantPanel(
+                        state = a,
+                        onTalk = onVoice,
+                        onAnswer = vm::answerAssistant,
+                        onDeviceAssistant = {
+                            vm.closeAssistant()
+                            vm.startVoice(context)
+                        },
+                        onClose = vm::closeAssistant,
+                        modifier = Modifier.padding(gap),
+                    )
+                }
+            }
         }
 
         // A ringing call covers everything, with buttons big enough to hit without looking.

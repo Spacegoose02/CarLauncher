@@ -2,7 +2,18 @@ package com.spacegoose.carlauncher
 
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.Lifecycle
+import com.spacegoose.carlauncher.assistant.AssistantCommand
+import com.spacegoose.carlauncher.assistant.Brain
+import com.spacegoose.carlauncher.assistant.CarAssistant
+import com.spacegoose.carlauncher.assistant.CarBriefing
+import com.spacegoose.carlauncher.assistant.ClaudeConversation
+import com.spacegoose.carlauncher.assistant.CommandResult
+import com.spacegoose.carlauncher.assistant.LauncherHands
+import com.spacegoose.carlauncher.assistant.SpeechInput
+import com.spacegoose.carlauncher.assistant.Voice
+import com.spacegoose.carlauncher.maps.LaunchOutcome
 import com.spacegoose.carlauncher.maps.LaunchStrategy
+import com.spacegoose.carlauncher.maps.MapApp
 import com.spacegoose.carlauncher.maps.MapLaunchMode
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -38,6 +49,7 @@ import android.text.format.DateFormat
 import com.spacegoose.carlauncher.integrations.sports.TeamPick
 import com.spacegoose.carlauncher.layout.DashboardLayout
 import com.spacegoose.carlauncher.layout.WidgetType
+import com.spacegoose.carlauncher.vehicle.GeoPoint
 import com.spacegoose.carlauncher.vehicle.SpeedUnit
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
@@ -351,6 +363,7 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onStop() {
         started = false
+        assistant.onHidden()
         restartConfigWatch()
         graph.media.stop()
         graph.wavelengthWidget.stopListening()
@@ -375,7 +388,7 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
     val navigation = com.spacegoose.carlauncher.notifications.NotificationHub.navigation
 
     /**
-     * Opens the voice assistant: the hands-free voice command screen (Google Assistant on most head units),
+     * Opens the device's own voice assistant: the hands-free voice command screen (Google Assistant on most head units),
      * then voice search, then the general assistant.
      */
     fun startVoice(context: Context) {
@@ -394,6 +407,49 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
         }
         android.widget.Toast.makeText(context, "No voice assistant found on this device.", android.widget.Toast.LENGTH_SHORT).show()
     }
+
+    // The Claude voice assistant behind the mic button.
+
+    private val hands = LauncherHands(this, app)
+    private val ears = SpeechInput(app)
+    private val brain = object : Brain {
+        private val conversation = ClaudeConversation()
+        private var briefing = ""
+
+        override fun prepare() {
+            briefing = CarBriefing.write(hands.facts())
+        }
+
+        override suspend fun ask(words: String, run: suspend (AssistantCommand) -> CommandResult): String =
+            conversation.ask(settings.value.aiApiKey, words, briefing, run)
+
+        override fun forget() {
+            conversation.reset()
+            hands.forgetPlaces()
+        }
+    }
+    private val voice = object : Voice {
+        override suspend fun say(text: String) = graph.speaker.speakAndWait(text)
+        override fun stop() = graph.speaker.stop()
+    }
+    private val assistant = CarAssistant(viewModelScope, ears, voice, brain, hands, onScreen = { started })
+
+    /** What the assistant is doing, or null when it's closed. */
+    val assistantState = assistant.state
+
+    /** Whether the mic button talks to Claude; otherwise it opens the device's own assistant. */
+    fun claudeVoiceOn(s: LauncherSettings = settings.value): Boolean = s.claudeVoice && s.aiApiKey.isNotBlank()
+
+    /** The mic button, with the microphone allowed. */
+    fun talkToClaude(activity: ComponentActivity) {
+        hands.attach(activity)
+        ambientOpen = false
+        assistant.talk()
+    }
+
+    fun answerAssistant(yes: Boolean) = assistant.answer(yes)
+
+    fun closeAssistant() = assistant.close()
 
     private val quickControls = com.spacegoose.carlauncher.system.QuickControls(app)
 
@@ -737,11 +793,19 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Home was pressed: bring a floating map back into its box (it may have been minimized or covered). */
     fun onHomePressed(activity: ComponentActivity) {
+        assistant.close()
+        closeOverlays()
+        if (mapInBox && settings.value.reopenMapOnHome) openMap(activity)
+    }
+
+    /** Back to the plain dashboard. */
+    fun closeOverlays() {
         drawerOpen = false
         settingsOpen = false
         nowPlayingOpen = false
         carTab = null
-        if (mapInBox && settings.value.reopenMapOnHome) openMap(activity)
+        quickState = null
+        openMessageKey = null
     }
 
     /** The layout being edited on screen, or null when not editing. */
@@ -787,6 +851,7 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
     fun onBack() {
         when {
             ambientOpen -> ambientOpen = false
+            assistantState.value != null -> assistant.close()
             editDraft != null -> editDraft = null
             carTab != null -> carTab = null // drawn over everything else
             settingsOpen -> settingsOpen = false
@@ -814,9 +879,25 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
         } else {
             graph.maps.launch(activity, s.mapApp, s.mapLaunchMode, mapPaneBounds, s.freeformKnownBroken, s.floatingMapShrink)
         }
+        follow(activity, outcome, s, boxApp?.label ?: s.mapApp.label)
+    }
+
+    /** Opens [app] where the map app goes, already guiding to [to]. False when it isn't installed. */
+    fun navigateInMapApp(activity: ComponentActivity, app: MapApp, to: GeoPoint): Boolean {
+        if (activity.packageManager.getLaunchIntentForPackage(app.packageName) == null) return false
+        val s = settings.value
+        boxShowsApp = false
+        val outcome = graph.maps.launchApp(
+            activity, LauncherHands.directionsIntent(app, to.lat, to.lon), app.packageName, app.label,
+            s.mapLaunchMode, mapPaneBounds, s.freeformKnownBroken, s.floatingMapShrink,
+        )
+        follow(activity, outcome, s, app.label)
+        return true
+    }
+
+    private fun follow(activity: ComponentActivity, outcome: LaunchOutcome, s: LauncherSettings, label: String) {
         mapStatus = outcome.message
         val strategy = outcome.strategy ?: return
-        val label = boxApp?.label ?: s.mapApp.label
         viewModelScope.launch {
             delay(VERIFY_DELAY_MS)
             verifyMapLaunch(activity, strategy, s, label)

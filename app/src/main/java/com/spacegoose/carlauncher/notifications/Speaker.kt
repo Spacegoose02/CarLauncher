@@ -8,6 +8,9 @@ import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
 
 /**
  * Reads messages out loud with the device's text-to-speech voice, ducking the music while it talks.
@@ -18,6 +21,10 @@ class Speaker(context: Context) {
     private var tts: TextToSpeech? = null
     private var ready = false
     private var pending: String? = null
+    private var failed = false
+
+    /** Told once when nothing is left to say, however that came about. */
+    private var whenQuiet: (() -> Unit)? = null
 
     private val attributes = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
@@ -34,12 +41,39 @@ class Speaker(context: Context) {
     private val release = Runnable {
         talking.clear()
         audio?.abandonAudioFocusRequest(focus)
+        val told = whenQuiet
+        whenQuiet = null
+        told?.invoke()
     }
 
     fun speak(text: String) = speak(text, TextToSpeech.QUEUE_FLUSH)
 
     /** Speaks after whatever is being said now, rather than cutting it off: for car alerts. */
     fun say(text: String) = speak(text, TextToSpeech.QUEUE_ADD)
+
+    /**
+     * Speaks and comes back once it has all been said, or straight away when this device can't speak. Cancelling
+     * stops the voice. Call on the main thread.
+     */
+    suspend fun speakAndWait(text: String) {
+        if (failed || text.isBlank()) return
+        withTimeoutOrNull(RELEASE_AFTER_MS + text.length * RELEASE_PER_CHAR_MS) {
+            suspendCancellableCoroutine { waiting ->
+                val told = { if (waiting.isActive) waiting.resume(Unit) }
+                whenQuiet = told
+                waiting.invokeOnCancellation {
+                    handler.post {
+                        // Not when something newer is being said already.
+                        if (whenQuiet === told) {
+                            whenQuiet = null
+                            stop()
+                        }
+                    }
+                }
+                speak(text)
+            }
+        }
+    }
 
     private fun speak(text: String, mode: Int) {
         val engine = tts
@@ -55,6 +89,9 @@ class Speaker(context: Context) {
                     tts?.setAudioAttributes(attributes)
                     tts?.setOnUtteranceProgressListener(progress)
                     pending?.let { text -> tts?.let { utter(it, text, TextToSpeech.QUEUE_FLUSH) } }
+                } else {
+                    failed = true
+                    handler.post(release)
                 }
                 pending = null
             }
